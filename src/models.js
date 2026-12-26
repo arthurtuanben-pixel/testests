@@ -82,7 +82,7 @@ export function makeThumbs(renderer, list) {
     g.rotation.y = it.ry ?? -0.55;
     g.updateMatrixWorld(true);
     box.setFromObject(g); box.getCenter(c); box.getSize(sz);
-    const rad = Math.max(sz.x, sz.y, sz.z, 0.3) * 0.5;
+    const rad = Math.max(sz.x, sz.y, sz.z, 0.16) * 0.5;
     const dist = rad / Math.tan((30 * Math.PI) / 360) * (it.zoom || 1.12);
     tCam.position.set(c.x + 0, c.y + dist * 0.42, c.z + dist * 0.92);
     tCam.lookAt(c);

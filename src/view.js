@@ -222,7 +222,7 @@ export class View {
         if (v && (k === 'balle' || k === 'obus' || k === 'salve')) { const mz = this._muzzle(v); P.burst(mz.x, mz.y, mz.z, 5, 1.2, 0.2, 0.06, 0xffd27a, 0); this._flash(mz.x, mz.y + 0.3, mz.z, 0xffc070, 0.5); }
         break;
       }
-      case 'flame': {
+      case 'cone': {
         const v = this.units.get(ev.u.uid); if (!v) break;
         const mz = this._muzzle(v); const a = ev.u.aim;
         for (let i = 0; i < 4; i++) { const s = 2.2 + Math.random() * 1.8, da = (Math.random() - 0.5) * 0.7; P.emit(mz.x, mz.y, mz.z, Math.sin(a + da) * s, 0.2 + Math.random() * 0.5, Math.cos(a + da) * s, 0.4 + Math.random() * 0.25, 0.13, Math.random() < 0.5 ? 0xff7a1a : 0xffc23a, -0.6); }

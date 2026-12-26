@@ -31,7 +31,7 @@ export class Sim {
     this.levels = opts.levels || {};
     this.opts = opts;
     const m = opts.meta || {};
-    this.meta = { flameMax: 5, braiseStart: 4, braiseWave: 3, handStart: 5, drawWave: 2, insurance: 0, lootBonus: 0, ...m };
+    this.meta = { flameMax: 5, braiseStart: 4, braiseWave: 4, handStart: 5, drawWave: 2, insurance: 0, lootBonus: 0, ...m };
     this.flameMax = this.meta.flameMax;
     this.flame = this.flameMax;
     this.braise = this.meta.braiseStart;
@@ -52,6 +52,9 @@ export class Sim {
     this.extraElites = 0;
     this.bossDown = false;
     this.minuit = 0;
+    this.killTimes = [];
+    this.offer = null;
+    this.loan = 0;
     this.drawsBought = 0;
     this.stats = { kills: 0, leaks: 0, played: 0, sacrificed: 0, dmg: {}, lostUnits: 0 };
     this.rewardOptions = null;
@@ -280,7 +283,7 @@ export class Sim {
     if (w >= this.zone.waves) return null;
     if (this.opts.waveOverride) { const o = this.opts.waveOverride(w); if (o) return o; }
     const wr = mulberry((this.opts.seed ?? 1) * 7919 + w * 104729 + this.extraElites * 31);
-    return makeWave(this.zone, w, wr, this.extraElites);
+    return makeWave(this.zone, w, wr, this.extraElites, 1 + 0.3 * this.loan);
   }
   startWave() {
     if (this.phase !== 'prep') return false;
@@ -291,7 +294,7 @@ export class Sim {
     this.spawnQueue = [];
     for (const g of wave.groups) for (let i = 0; i < g.count; i++) this.spawnQueue.push({ t: 1.2 + g.delay + i * g.gap, type: g.type, path: g.path });
     this.spawnQueue.sort((a, b) => a.t - b.t);
-    this.extraElites = 0;
+    this.extraElites = 0; this.loan = 0;
     this.events.push({ t: 'wave_start', wave, boss: wave.boss });
     const used = new Set(wave.groups.map((g) => g.path));
     for (const p of used) this.events.push({ t: 'pod', path: p, x: this.paths[p].pts[0].x, z: this.paths[p].pts[0].z });
@@ -384,7 +387,8 @@ export class Sim {
     if (e.def.elite) this.braise += 1;
     if (e.def.boss) { this.braise += 3; this.bossDown = true; }
     this.stats.kills++;
-    if (!e.def.boss && !e.def.elite && this.stats.kills % (this.mods.braiseKills || 10) === 0) { this.braise += 1; this.events.push({ t: 'braise', e, n: 1 }); }
+    const kt = this.killTimes; kt.push(this.time); while (kt.length && this.time - kt[0] > 2.2) kt.shift();
+    if (kt.length >= (this.mods.carnage || 4)) { kt.length = 0; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
     this.events.push({ t: 'death', e, loot, noyaux, rich: mul > 1 || bonus > 0 });
     if (e.def.special === 'couvee') this._brood(e, e.def.brood, 'tique');
   }
@@ -621,7 +625,7 @@ export class Sim {
               if (Math.abs(da) < 0.6) { this.damage(e, dmg, src); this.apply(e, def.apply, src); }
             }
             this._igniteCell(u.x + Math.sin(u.aim) * range * 0.6, u.z + Math.cos(u.aim) * range * 0.6, 0.6);
-            this.events.push({ t: 'flame', u, range });
+            this.events.push({ t: 'cone', u, range });
             break;
           }
           case 'chain': {
@@ -735,13 +739,47 @@ export class Sim {
     this.wavesCleared++;
     this.projs.length = 0;
     for (const u of this.units) { u.disabled = 0; u.boost = 0; }
-    this.events.push({ t: 'wave_clear', wave: this.wave });
+    const prime = Math.round(15 * (this.zone.lootMul || 1));
+    this.bag.ferraille += prime;
+    this.events.push({ t: 'wave_clear', wave: this.wave, prime });
     this.wave++;
     if (this.wave >= this.zone.waves) { this._end('gagne'); return; }
     this.nextWave = this._makeWave(this.wave);
     if (this.wavesCleared % 2 === 1 && !this.opts.noRewards) { this.rewardOptions = this._rewardOptions(); this.phase = 'recompense'; this.events.push({ t: 'reward', options: this.rewardOptions }); } else this._toChoice();
   }
-  _toChoice() { this.phase = 'choix'; this.events.push({ t: 'choice' }); }
+  _toChoice() {
+    this.phase = 'choix';
+    this.offer = null;
+    if (!this.opts.noOffers && this.wavesCleared >= 2 && this.rand() < 0.45) {
+      const list = [];
+      if (this.flame >= 3) list.push('flamme');
+      if (this.units.length >= 3) list.push('unite');
+      list.push('pret');
+      this.offer = list[Math.floor(this.rand() * list.length)];
+    }
+    this.events.push({ t: 'choice', offer: this.offer });
+  }
+  /** Le marché que propose parfois le Cirier entre deux vagues. Renvoie ce qui a été donné/pris. */
+  acceptOffer() {
+    if (this.phase !== 'choix' || !this.offer) return null;
+    const o = this.offer; this.offer = null; let out = { id: o };
+    if (o === 'flamme') {
+      this.flame -= 1; this.events.push({ t: 'flame', n: 1, why: 'marche', left: this.flame });
+      const pool = Object.keys(CARDS).filter((id) => CARDS[id].rare === 2);
+      const id = pool[Math.floor(this.rand() * pool.length)];
+      this.bag.cards.push(id); if (this.hand.length < HAND_MAX) this.hand.push(id); else this.discard.push(id);
+      out.card = id; this.events.push({ t: 'gain_card', id });
+    } else if (o === 'unite') {
+      const u = [...this.units].sort((a, b) => b.def.cost - a.def.cost)[0];
+      if (u) { out.unit = u.def.name; this.events.push({ t: 'sacrifice', u, gain: 0 }); this.removeUnit(u, 'sacrifice'); this.lootBonus += 0.35; }
+    } else if (o === 'pret') {
+      this.braise += 5; this.loan = 1; this.nextWave = this._makeWave(this.wave);
+    }
+    this.stats.offers = (this.stats.offers || 0) + 1;
+    return out;
+  }
+  /** Rester use la bougie : après les vagues 3, 5, 7… la mèche fond d'une flamme (jamais la dernière). */
+  stayCost() { return this.wavesCleared >= 3 && this.wavesCleared % 2 === 1 && this.flame > 1 && !this.opts.noBurn ? 1 : 0; }
   _rewardOptions() {
     const pool = (this.opts.rewardPool || Object.keys(CARDS)).filter((id) => CARDS[id].rare < 3);
     const out = [];
@@ -765,6 +803,9 @@ export class Sim {
   }
   stay() {
     if (this.phase !== 'choix') return false;
+    const burn = this.stayCost();
+    if (burn) { this.flame -= burn; this.events.push({ t: 'flame', n: burn, why: 'meche', left: this.flame }); }
+    this.offer = null;
     this.phase = 'prep';
     this.braise += this.meta.braiseWave + Math.floor(this.wave / 3);
     this.drawsBought = 0;

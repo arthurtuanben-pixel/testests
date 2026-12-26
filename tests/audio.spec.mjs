@@ -132,6 +132,7 @@ try {
   phase('Effets sonores');
   const table = await page.evaluate(async ({ list, floor }) => {
     const { audio, probe, sleep } = window, out = [];
+    await sleep(300);        // le compresseur de Chrome atténue les ~100 premières ms d'un contexte tout neuf
     for (const name of list) {
       // silence complet d'abord : plus aucune voix, queue de réverbe retombée
       for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > floor) && w < 4000; w += 20) await sleep(20);
@@ -141,7 +142,7 @@ try {
       let peak = 0, rms = 0, dur = 0;
       for (;;) {
         await sleep(20);
-        // fenêtre calée sur l'horloge audio (le rendu peut être en avance sur l'horloge murale)
+        // fenêtre calée sur l'horloge audio, avec 40 ms de recouvrement
         const el = performance.now() - t0, at = probe.now(), m = probe.read((at - mark) * 1000 + 40);
         mark = at;
         peak = Math.max(peak, m.peak); rms = Math.max(rms, m.rms);

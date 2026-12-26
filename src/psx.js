@@ -240,6 +240,8 @@ uniform vec3 uFadeColor;
 uniform float uShake;
 uniform float uDesat;
 uniform float uPulse;    // pulsation rouge (danger)
+uniform float uFlashAmt; // flash d'écran additif (0 = aucun)
+uniform vec3 uFlashColor;
 varying vec2 vUv;
 float bayer4(vec2 p) {
   vec2 q = mod(floor(p), 4.0);
@@ -303,6 +305,7 @@ void main() {
   float nz = hash(lp + fract(uTime) * 91.7) - 0.5;
   col += nz * 0.035 * uCrt;
   col *= 1.0 + 0.012 * uCrt * sin(uTime * 50.0);
+  col += uFlashColor * uFlashAmt;
   col = mix(col, uFadeColor, uFade);
   gl_FragColor = vec4(col, 1.0);
 }
@@ -316,6 +319,7 @@ export class PSXRenderer {
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(0x000000, 1);
+    this.renderer.info.autoReset = false; // compteurs remis à zéro une fois par image (les deux passes comptent)
     this.resH = 300;       // hauteur interne de référence (paysage 16:9)
     this.maxDpr = 2;
     this.rt = new THREE.WebGLRenderTarget(400, 300, {
@@ -333,6 +337,8 @@ export class PSXRenderer {
       uShake: { value: 0 },
       uDesat: { value: 0 },
       uPulse: { value: 0 },
+      uFlashAmt: { value: 0 },
+      uFlashColor: { value: new THREE.Color(1, 0.85, 0.6) },
     };
     this.postScene = new THREE.Scene();
     this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -370,6 +376,7 @@ export class PSXRenderer {
   }
   render(scene, camera) {
     const r = this.renderer;
+    r.info.reset();
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
     r.setRenderTarget(null);

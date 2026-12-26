@@ -270,7 +270,7 @@ function blowOut(o, t, p) {
 // ----------------------------------------------------------------------------
 const SFX = {
   // ---- Interface ----
-  ui_hover: [0, 2.4, (o, t, p) => { T(o, t, 1500 * p, 0.045, 0.14, { type: 'triangle', f2: 1150 * p }); }],
+  ui_hover: [0, 1.8, (o, t, p) => { T(o, t, 1500 * p, 0.045, 0.14, { type: 'triangle', f2: 1150 * p }); }],
   ui_click: [0, 1.3, (o, t, p) => { wood(o, t, 640 * p, 0.32); N(o, t, 0.02, 0.14, { hp: 3000 }); }],
   ui_back: [0, 1, (o, t, p) => {
     T(o, t, 520 * p, 0.08, 0.24, { type: 'triangle', f2: 440 * p });

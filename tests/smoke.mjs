@@ -36,9 +36,19 @@ async function scenario(name, viewport, mobile) {
   const inView = await page.evaluate(() => { const g = window.__game; const V = g.camera.position.constructor; let ok = true; for (const [x, z] of [[-3.5, -4.5], [3.5, -4.5], [-3.5, 4.5], [3.5, 4.5]]) { const p = g.project(new V(x, 0.2, z)); if (p.x < 0 || p.x > innerWidth || p.y < 0 || p.y > innerHeight) ok = false; } return ok; });
   ok(inView, 'la maquette entière est à l\'écran');
   const cardC = async (id) => page.evaluate((id) => { const i = window.__game.run.sim.hand.indexOf(id); const el = document.getElementById('hand').children[i]; const b = el.getBoundingClientRect(); return [b.left + b.width / 2, b.top + Math.min(40, b.height * 0.4)]; }, id);
-  await tap(...(await cardC('cloueuse'))); await page.waitForTimeout(250);
-  ok(await page.evaluate(() => window.__game.run.sel >= 0), 'une carte se sélectionne');
-  await tap(...(await cellPx(3, 4))); await page.waitForTimeout(500);
+  if (mobile) {
+    await tap(...(await cardC('cloueuse'))); await page.waitForTimeout(250);
+    ok(await page.evaluate(() => window.__game.run.sel >= 0), 'une carte se sélectionne');
+    await tap(...(await cellPx(3, 4))); await page.waitForTimeout(500);
+  } else {
+    // à la souris : glisser-déposer de la main vers la maquette
+    const [cx, cy] = await cardC('cloueuse'); const [tx, ty] = await cellPx(3, 4);
+    await page.mouse.move(cx, cy); await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(cx + (tx - cx) * i / 8, cy + (ty - cy) * i / 8); await page.waitForTimeout(40); }
+    ok(await page.evaluate(() => !!document.getElementById('ghost')), 'la carte suit la souris pendant le glisser');
+    await page.mouse.up(); await page.waitForTimeout(500);
+    ok(await page.evaluate(() => !document.getElementById('ghost')), 'la carte fantôme disparaît au lâcher');
+  }
   ok(await page.evaluate(() => window.__game.run.sim.units.length === 1), 'la Cloueuse est posée sur la maquette');
   await page.waitForTimeout(400);
   await tap(...(await cardC('machoires'))); await page.waitForTimeout(250);
@@ -48,6 +58,14 @@ async function scenario(name, viewport, mobile) {
   await tap(...(await center(page, '#bell')));
   await page.waitForTimeout(3500);
   ok(await page.evaluate(() => window.__game.run.sim.phase === 'vague'), 'la cloche lance la vague');
+  // leçon de l'allumette : le temps ralentit, on lance le rituel sur le tas
+  await page.waitForFunction(() => { const r = window.__game.run; return (r.tuto && r.tuto.step === 3.5) || r.sim.phase !== 'vague'; }, null, { timeout: 40000 });
+  if (await page.evaluate(() => window.__game.run.sim.phase === 'vague' && window.__game.run.sim.hand.includes('allumette'))) {
+    await tap(...(await cardC('allumette'))); await page.waitForTimeout(250);
+    const lead = await page.evaluate(() => { const g = window.__game; const V = g.camera.position.constructor; let l = null; for (const e of g.run.sim.enemies) if (!l || e.d > l.d) l = e; const p = g.project(new V(l.x, 0.4, l.z)); return [p.x, p.y]; });
+    await tap(...lead); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => !window.__game.run.sim.hand.includes('allumette')), 'l\'Allumette se lance sur les machines pendant la vague');
+  }
   await page.waitForFunction(() => window.__game.run.sim.stats.kills > 0 || window.__game.run.sim.phase !== 'vague', null, { timeout: 40000 });
   ok(await page.evaluate(() => window.__game.run.sim.stats.kills > 0), 'la tourelle détruit des machines');
   await page.waitForFunction(() => window.__game.run.sim.phase !== 'vague', null, { timeout: 60000 });

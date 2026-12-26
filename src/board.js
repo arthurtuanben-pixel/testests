@@ -7,6 +7,7 @@ import { COLS, ROWS, cellX, cellZ } from './data/zones.js';
 import { propModel } from './models.js';
 
 export const BOARD_Y = 0.22; // hauteur de la surface de jeu au-dessus de la table
+export const PATH_Y = BOARD_Y - 0.09; // fond du chemin, creusé dans la maquette
 
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return c.getHex(); }
 
@@ -37,25 +38,48 @@ export class Board {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) fr.box(0.14, 0.05, 0.14, { by: fh, x: sx * (W / 2 + fw / 2), z: sz * (D / 2 + fw / 2), color: PAL.laiton });
     this.group.add(new THREE.Mesh(fr.build(), psxMaterial({ map: TEX.wood() })));
 
-    // cases
+    // cases : sol en relief, chemin creusé d'une teinte franchement différente
     const tg = geo(), pg = geo();
+    const isPath = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && ['chemin', 'largage', 'cabane'].includes(sim.grid[r][c].type);
+    const edge = pal.edge ?? shade(pal.path, 0.4), eg = pal.edgeGlow || 0;
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const cell = sim.grid[r][c];
       const x = cellX(c), zz = cellZ(r);
       const alt = (c + r) % 2 === 0;
-      if (cell.type === 'chemin' || cell.type === 'largage' || cell.type === 'cabane') {
-        pg.box(1, BOARD_Y - 0.06, 1, { by: 0, x, z: zz, color: alt ? pal.path : shade(pal.path, 0.9), color2: shade(pal.path, 0.5), jitter: 0.08 });
+      if (isPath(c, r)) {
+        const col = cell.type === 'largage' ? (pal.drop ?? shade(pal.path, 0.45)) : cell.type === 'cabane' ? (pal.home ?? PAL.boisClair) : alt ? pal.path : (pal.path2 ?? shade(pal.path, 0.9));
+        pg.box(1, PATH_Y, 1, { by: 0, x, z: zz, color: col, color2: shade(col, 0.5), jitter: 0.05 });
+        // liseré : une bordure nette de chaque côté qui touche le sol, elle dessine le tracé
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (isPath(c + dc, r + dr)) continue;
+          const w = 0.09, home = cell.type === 'cabane';
+          pg.box(dc ? w : 1, 0.022, dr ? w : 1, { by: PATH_Y - 0.004, x: x + dc * (0.5 - w / 2), z: zz + dr * (0.5 - w / 2), color: home ? PAL.laiton : edge, glow: home ? 0.35 : eg, jitter: 0 });
+        }
       } else {
-        tg.box(0.98, BOARD_Y, 0.98, { by: 0, x, z: zz, color: alt ? pal.ground : pal.ground2, color2: shade(pal.ground2, 0.45), jitter: 0.07 });
+        tg.box(0.98, BOARD_Y, 0.98, { by: 0, x, z: zz, color: alt ? pal.ground : pal.ground2, color2: shade(pal.ground2, 0.4), jitter: 0.06 });
       }
     }
-    // chevrons discrets : le sens de marche des machines
-    const seen = new Set();
+    // chevrons : le sens de marche des machines (discrets mais contrastés)
+    const seen = new Set(), chev = pal.chev ?? shade(pal.path, 0.55);
     for (const p of sim.paths) for (let i = 1; i < p.cells.length - 1; i++) {
       const [c, r] = p.cells[i]; const k = c + r * COLS; if (seen.has(k)) continue; seen.add(k);
       const [c2, r2] = p.cells[i + 1];
-      const ch = new THREE.ConeGeometry(0.17, 0.3, 3); ch.rotateX(Math.PI / 2); ch.scale(1, 0.05, 1); // pointe vers +Z, à plat
-      pg.add(ch, { x: cellX(c), y: BOARD_Y - 0.05, z: cellZ(r), ry: Math.atan2(c2 - c, r2 - r), color: shade(pal.path, 1.32), jitter: 0 });
+      const th = Math.atan2(c2 - c, r2 - r), cs = Math.cos(th), sn = Math.sin(th);
+      for (const sd of [-1, 1]) { // deux barrettes en « V », pointe vers l'aval
+        const lx = sd * 0.1, lz = -0.02;
+        pg.box(0.085, 0.014, 0.3, { by: PATH_Y - 0.002, x: cellX(c) + lx * cs + lz * sn, z: cellZ(r) - lx * sn + lz * cs, ry: th - sd * 0.8, color: chev, jitter: 0 });
+      }
+    }
+    // case de largage : cible brûlée cerclée de rouge ; un repère additif y pulse (voir update)
+    this.dropMarks = [];
+    const mk = new THREE.RingGeometry(0.34, 0.46, 4); mk.rotateX(-Math.PI / 2); mk.rotateY(Math.PI / 4);
+    this.dropMat = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const p of sim.paths) {
+      const [c, r] = p.cells[0]; const x = cellX(c), zz = cellZ(r);
+      pg.add(new THREE.RingGeometry(0.2, 0.28, 8), { rx: -Math.PI / 2, x, y: PATH_Y + 0.012, z: zz, color: 0xff4a2a, glow: 0.9, jitter: 0 });
+      for (let a = 0; a < 4; a++) pg.box(0.07, 0.014, 0.16, { by: PATH_Y - 0.002, x: x + Math.sin(a * Math.PI / 2) * 0.37, z: zz + Math.cos(a * Math.PI / 2) * 0.37, ry: a * Math.PI / 2, color: 0xff4a2a, glow: 0.9, jitter: 0 });
+      const m = new THREE.Mesh(mk, this.dropMat); m.position.set(x, PATH_Y + 0.03, zz); m.renderOrder = 4;
+      this.group.add(m); this.dropMarks.push(m);
     }
     const groundTex = z.decor.ground === 'herbe' ? TEX.grass() : TEX.dirt();
     this.group.add(new THREE.Mesh(tg.build(), psxMaterial({ map: groundTex })));
@@ -73,14 +97,14 @@ export class Board {
     // cabane miniature à l'arrivée
     const [cc, cr] = sim.paths[0].cells[sim.paths[0].cells.length - 1];
     this.cabane = propModel('cabane');
-    this.cabane.position.set(cellX(cc), BOARD_Y - 0.06, cellZ(cr) + 0.05);
+    this.cabane.position.set(cellX(cc), PATH_Y, cellZ(cr) + 0.05);
     this.cabane.rotation.y = Math.PI; // la porte fait face au chemin
     this.group.add(this.cabane);
     this.cabanePos = new THREE.Vector3(cellX(cc), BOARD_Y, cellZ(cr));
     // capsules de largage (apparaissent à l'impact)
     this.pods = sim.paths.map((p) => {
       const g = propModel('capsule');
-      g.position.set(p.pts[0].x, BOARD_Y - 0.06, p.pts[0].z - 0.1);
+      g.position.set(p.pts[0].x, PATH_Y, p.pts[0].z - 0.1);
       g.visible = false;
       this.group.add(g);
       return g;
@@ -165,8 +189,9 @@ export class Board {
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 9; pos[i * 3 + 1] = Math.random() * 4.5 + 0.3; pos[i * 3 + 2] = (Math.random() - 0.5) * 11; this.wSeed[i] = Math.random(); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const col = { brume: 0x8fa0a0, pluie: 0x7fa0c0, neige: 0xe8f0ff, cendres: 0xff7a2a }[kind] || 0xffffff;
-    const size = { brume: 1.3, pluie: 0.09, neige: 0.11, cendres: 0.09 }[kind];
-    const mat = new THREE.PointsMaterial({ color: col, size, map: kind === 'brume' ? TEX.smoke() : TEX.spark(), transparent: true, opacity: kind === 'brume' ? 0.1 : kind === 'pluie' ? 0.45 : 0.75, depthWrite: false, blending: kind === 'neige' || kind === 'brume' ? THREE.NormalBlending : THREE.AdditiveBlending, sizeAttenuation: true });
+    const size = { brume: 1.3, pluie: 0.09, neige: 0.075, cendres: 0.09 }[kind];
+    // la neige est en fusion normale : pas de texture d'étincelle (son fond noir dessinerait des cadres)
+    const mat = new THREE.PointsMaterial({ color: col, size, map: kind === 'brume' ? TEX.smoke() : kind === 'neige' ? null : TEX.spark(), transparent: true, opacity: kind === 'brume' ? 0.1 : kind === 'pluie' ? 0.45 : 0.75, depthWrite: false, blending: kind === 'neige' || kind === 'brume' ? THREE.NormalBlending : THREE.AdditiveBlending, sizeAttenuation: true });
     if (kind === 'brume') mat.alphaTest = 0.01;
     this.weather = new THREE.Points(g, mat);
     this.weather.frustumCulled = false; this.weather.renderOrder = 8;
@@ -188,6 +213,9 @@ export class Board {
     const pulse = 0.18 + 0.08 * Math.sin(t * 4);
     this.hlMatOk.opacity = pulse;
     this.cursor.scale.setScalar(1 + 0.05 * Math.sin(t * 6));
+    // repère de largage : bat plus fort avant la vague, s'efface pendant
+    this.dropMat.opacity = (this.sim.phase === 'vague' ? 0.16 : 0.42) * (0.65 + 0.35 * Math.sin(t * 3.2));
+    for (const m of this.dropMarks) m.scale.setScalar(1 + 0.07 * Math.sin(t * 3.2));
     for (const pr of this.props) if (pr.userData.anim) pr.userData.anim(t, {}, dt);
     if (this.cabane.userData.anim) this.cabane.userData.anim(t, {}, dt);
   }

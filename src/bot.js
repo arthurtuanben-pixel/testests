@@ -118,6 +118,7 @@ export function playRun(opts, policy = {}) {
       }
       case 'choix':
         flameByWave.push(sim.flame);
+        if (policy.offers && sim.offer && (sim.offer !== 'flamme' || sim.flame > 3)) sim.acceptOffer();
         if (sim.wavesCleared >= leaveAfter || sim.flame <= minFlame) sim.leave(); else sim.stay();
         break;
       default: sim.update(dt);

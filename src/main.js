@@ -152,7 +152,7 @@ class Game {
     this.psx.resize(w, hh);
     this.camera.aspect = w / hh; this.camera.updateProjectionMatrix();
     this.portrait = w / hh < 0.85;
-    const cw = Math.round(Math.max(hh < 480 ? 64 : 74, Math.min(132, w * 0.085, hh * 0.155)));
+    const cw = Math.round(Math.max(hh < 480 ? 64 : w < 520 ? 84 : 74, Math.min(132, w * 0.085, hh * 0.155)));
     document.documentElement.style.setProperty('--cw', cw + 'px'); document.documentElement.style.setProperty('--ch', Math.round(cw * 1.41) + 'px');
     if (this.cam.name) this.setCam(this.cam.name, true);
     if (this.ui) this.ui.relayout();
@@ -228,7 +228,7 @@ class Game {
     if (run) {
       const sim = run.sim;
       const steps = this.paused || this.ui.modalOpen ? 0 : (sim.phase === 'vague' ? this.speed : 1);
-      for (let i = 0; i < steps; i++) sim.update(dt);
+      for (let i = 0; i < steps; i++) sim.update(this.speedHold ? dt * 0.18 : dt);
       run.view.update(dt * Math.max(1, steps));
       run.board.update(this.t, dt);
       this.syncRun(dt);
@@ -272,7 +272,9 @@ class Game {
       play: () => this.startFromTitle(),
       options: () => { this.fond && this.fond.ecran('options', 0.8); this.hub.options(() => this.title()); },
       credits: () => { this.fond && this.fond.ecran('options', 0.8); this.hub.credits(() => this.title()); },
-    }, 'dim');
+    }, 'titre');
+    const pb = this.ui.el.screen.querySelector('[data-a="play"]');
+    if (pb) { pb.addEventListener('pointerenter', () => { this.cabin.host.setMood('avide'); this.cabin.candle.flare(0.8); }); pb.addEventListener('pointerleave', () => this.cabin.host.setMood('calme')); }
     this.audio.music('title');
     this.titleBg();
   }
@@ -335,12 +337,11 @@ class Game {
     const save = this.save;
     const opts = { zone, deck: [...save.deck], levels: { ...save.collection }, seed: (Date.now() & 0xffffff) + save.stats.runs * 13, meta: metaFromSave(save) };
     if (tutorial) {
-      // première veillée guidée : pioche et premières vagues écrites à la main
-      opts.noShuffle = true;
-      opts.deck = ['allumette', 'chevre', 'mortier', 'cloueuse', 'machoires', 'mortier', 'cloueuse', 'allumette', 'chien', 'machoires', 'cloueuse'].reverse();
-      opts.deck = ['chevre', 'cloueuse', 'mortier', 'allumette', 'mortier', 'machoires', 'cloueuse', 'allumette', 'chien', 'cloueuse', 'machoires'];
-      opts.meta.handStart = 3; opts.meta.braiseStart = 3;
-      opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 4, gap: 1.1, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 2, gap: 2, delay: 0, path: 0 }, { type: 'tique', count: 5, gap: 0.5, delay: 3.5, path: 0 }] } : null);
+      // première veillée guidée : pioche (lue depuis la fin) et premières vagues écrites à la main
+      opts.noShuffle = true; opts.noOffers = true;
+      opts.deck = ['chien', 'cloueuse', 'machoires', 'mortier', 'allumette', 'cloueuse', 'chien', 'mortier', 'chevre', 'allumette', 'machoires', 'cloueuse'];
+      opts.meta.handStart = 3; opts.meta.braiseStart = 5;
+      opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 6, gap: 0.38, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 3, gap: 1.6, delay: 0, path: 0 }, { type: 'tique', count: 6, gap: 0.4, delay: 4, path: 0 }] } : null);
     }
     if (this.run) this.endRunScene();
     const sim = new Sim(opts);
@@ -358,7 +359,7 @@ class Game {
     });
     view.setQuality(this.psx.lowH, this.camera.fov);
     this.run = { sim, board, view, zone, tutorial, sel: -1, selUnit: null, shownBag: 0, look: new THREE.Vector3(0, 0, 0), tuto: tutorial ? { step: 0 } : null, hbT: 0, lastHandLen: 0, idle: 0 };
-    this.state = 'run'; this.speed = this.save.options.speed || 1; this.paused = false;
+    this.state = 'run'; this.speed = tutorial ? 1 : this.save.options.speed || 1; this.paused = false; this.speedHold = false;
     // lumière propre à la maquette (index 4) : elle luit doucement, comme par magie
     const acc = new THREE.Color(zone.palette.accent).lerp(new THREE.Color(0xffd0a0), 0.45);
     setLight(4, 0, 4.6, 0.8, acc, 0.95, 13.5);
@@ -410,7 +411,7 @@ class Game {
     const tut = r.tuto && r.tuto.step < 3;
     if (sim.phase === 'prep') {
       if (!tut || r.tuto.step === 2) acts.push({ id: 'bell', label: sim.nextWave && sim.nextWave.boss ? 'Sonner : BOSS' : 'Sonner la cloche', sub: 'vague ' + (sim.wave + 1), cls: sim.nextWave && sim.nextWave.boss ? 'rouge' : 'or' });
-      if (!r.tuto) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
+      if (!r.tuto || r.tuto.step >= 9) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
     } else if (sim.phase === 'vague' && !r.tuto) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
     ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell'));
     if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen);
@@ -529,21 +530,24 @@ class Game {
     }
   }
   onKey(e) {
-    if (e.key === 'Escape') { if (this.ui.modalOpen && this._pauseOpen) { this.closePause(); } else if (this.run && !this.ui.modalOpen) { if (this.run.sel >= 0 || this.run.selUnit) this.clearSel(); else this.pauseMenu(); } }
-    if (!this.run || this.ui.modalOpen) return;
+    if (e.key === 'Escape') { if (this.ui.modalOpen && this._pauseOpen) { this.closePause(); } else if (this.run && !this.ui.modalOpen && !this.run.sim.outcome) { if (this.run.sel >= 0 || this.run.selUnit) this.clearSel(); else this.pauseMenu(); } }
+    if (!this.run || this.ui.modalOpen || this.run.sim.outcome) return;
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (this.ui.talking && this.ui.el.dlg.onclick) this.ui.el.dlg.onclick(); else this.onAct('bell'); }
     if (e.key >= '1' && e.key <= '8') this.selectCard(Number(e.key) - 1 === this.run.sel ? -1 : Number(e.key) - 1);
     if (e.key === 'f' || e.key === 'F') this.onAct('speed');
     if (e.key === 'p' || e.key === 'P') this.onAct('draw');
   }
   pauseMenu() {
-    if (!this.run) return;
+    if (!this.run || this.run.sim.outcome) return;
     this.paused = true; this._pauseOpen = true;
     this.ui.modal(`<div class="panel" style="width:min(420px,100%)"><h2>Pause</h2><p class="quote">« Je ne bouge pas. Elles non plus. Profite. »</p>
-      <div class="row" style="flex-direction:column"><button class="btn or" data-a="resume">Reprendre</button><button class="btn" data-a="options">Réglages</button><button class="btn rouge" data-a="quit">Abandonner la veillée<span class="sub">tout le sac est perdu</span></button></div></div>`, {
+      <div class="col"><button class="btn or" data-a="resume">Reprendre</button><button class="btn" data-a="options">Réglages</button><button class="btn rouge" data-a="quit">Abandonner la veillée<span class="sub">tout le sac est perdu</span></button></div></div>`, {
       resume: () => this.closePause(),
       options: () => { this.ui.closeModal(); this.hub.options(() => this.pauseMenu(), true); },
-      quit: () => { this.closePause(); const sim = this.run.sim; if (!sim.outcome) { sim.flame = 0; sim._end('perdu'); } },
+      quit: (v, b) => {
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.innerHTML = 'Sûr ? Touche encore<span class="sub">le Cirier garde tout le sac</span>'; return; }
+        this.closePause(); const sim = this.run.sim; if (!sim.outcome) { sim.flame = 0; sim._end('perdu'); }
+      },
     });
   }
   closePause() { this.paused = false; this._pauseOpen = false; this.ui.closeModal(); this.last = performance.now(); }
@@ -565,9 +569,11 @@ class Game {
         break;
       }
       case 'pod': this.cabin.flashWindow(0.8, 0xff9050); break;
-      case 'wave_clear': A.sfx('wave_clear'); A.music(sim.flame <= 1 ? 'danger' : 'prep'); A.setIntensity(0); host.setMood('amuse'); break;
+      case 'wave_clear': A.sfx('wave_clear'); A.music(sim.flame <= 1 ? 'danger' : 'prep'); A.setIntensity(0); host.setMood('amuse'); if (ev.prime) { this.ui.toast('Vague repoussée : prime de ' + ev.prime + ' ferraille'); A.sfx('coins', { vol: 0.5 }); } break;
+      case 'braise': if (ev.carnage) { this.ui.banner('Carnage', '+1 braise', 'petit'); if (Math.random() < 0.5) this.bark('carnage', false, 'avide'); } break;
       case 'flame': {
         this.cabin.candle.flare(-1);
+        if (ev.why === 'meche') { this.ui.toast('La mèche fond : une flamme de moins.'); }
         if (ev.why === 'fuite') { host.setMood('colere'); host.gesture('frapper'); if (ev.left === 1) this.bark('lastFlame', true, 'grave'); else if (ev.left > 0) this.bark('leak', false, 'colere'); }
         if (ev.left > 0) A.sfx('flame_lost');
         if (ev.left === 1) A.music('danger');
@@ -582,7 +588,7 @@ class Game {
       case 'embrase': this.bark('oilFire', false, 'amuse'); break;
       case 'rituel': if (ev.id === 'recel') this.bark('greed', true, 'avide'); if (ev.id === 'pacte') host.gesture('prendre'); break;
       case 'reward': setTimeout(() => this.rewardModal(), 900); break;
-      case 'choice': setTimeout(() => this.choiceModal(), r.sim.bag.cards.length && sim.wavesCleared % 2 === 1 ? 250 : 900); break;
+      case 'choice': setTimeout(() => this.choiceModal(), sim.wavesCleared % 2 === 1 ? 300 : 1100); break;
       case 'gain_card': A.sfx('reward'); break;
       case 'prep': host.gesture('donner'); break;
       case 'end': setTimeout(() => this.endRun(ev.res), ev.outcome === 'perdu' ? 400 : 1300); break;
@@ -609,31 +615,48 @@ class Game {
     if (r.tuto && !r.tuto.choiceSaid) { r.tuto.choiceSaid = true; this.setCam('hote', false, 2); this.cabin.host.gesture('pencher'); this.ui.say(LINES.tuto.choice, { block: true }).then(() => { this.setCam('jeu', false, 2); this.choiceModal(); }); return; }
     const mult = sim.mult(); const now = Math.round(sim.bag.ferraille * mult);
     const next = sim.nextWave; const sum = waveSummary(next);
-    const nextMult = mult + 0.12;
+    const prime = Math.round(15 * (z.lootMul || 1));
     const braise = sim.meta.braiseWave + Math.floor(sim.wave / 3);
+    const burn = sim.stayCost();
     this.cabin.host.setMood('avide');
     const last = sim.wave === z.waves - 1;
+    const minis = sim.bag.cards.length ? `<div class="minis">${sim.bag.cards.map((id) => `<div class="mini" data-tip="<b>${CARDS[id].name}</b>${CARDS[id].text}"><img src="${thumb('c:' + id)}" alt=""></div>`).join('')}</div>` : '';
+    const OFFERS = {
+      flamme: ['« Souffle une flamme. Je te donne une carte rare. »', 'Souffler <span class="sub">−1 flamme, +1 carte rare</span>'],
+      unite: ['« Donne-moi ta plus belle pièce. Ton sac vaudra un tiers de plus. »', 'Donner <span class="sub">perds ta carte posée la plus chère, prime +0,35</span>'],
+      pret: ['« Je te prête cinq braises. La prochaine vague viendra plus nombreuse. »', 'Emprunter <span class="sub">+5 braises, vague +30 %</span>'],
+    };
+    const off = sim.offer && OFFERS[sim.offer];
     this.ui.modal(`<div class="panel"><h2>Vague ${sim.wave} repoussée</h2><p class="quote">« ${pickLine('choiceAsk')} »</p>
       <div class="choice">
-        <div class="side"><h3>Partir</h3><div class="big">${now} <small>ferraille</small></div>
-          <p>${sim.bag.ferraille} ramassée × ${fr(mult)}${sim.bag.noyaux ? ` · <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}${sim.bag.cards.length ? ` · <span class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''}</span>` : ''}</p>
-          <p class="ok">Tout est à toi. Sûr.</p>
+        <div class="side"><h3>Partir maintenant</h3><div class="big">${now} <small>ferraille</small></div>
+          <p>${sim.bag.ferraille} dans le sac × ${fr(mult)} de prime${sim.bag.noyaux ? ` · <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}</p>
+          ${minis ? `<p class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''} trouvée${sim.bag.cards.length > 1 ? 's' : ''}, à toi pour toujours :</p>${minis}` : ''}
+          <p class="ok">Tout ça est sauvé.</p>
           <button class="btn or" data-a="leave">Prendre le sac et partir</button></div>
-        <div class="side"><h3>Rester</h3><div class="big">× ${fr(nextMult)} <small>au prochain palier</small></div>
-          <p>${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} +${braise} braises, +${sim.meta.drawWave} cartes.</p>
+        <div class="side"><h3>Rester</h3><div class="big">× ${fr(mult + 0.12)} <small>de prime si tu tiens</small></div>
+          <p>${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} Tu reçois ${braise} braises et ${sim.meta.drawWave} cartes. Prime de vague : +${prime}.</p>
           <div class="foes" style="display:flex;gap:4px;flex-wrap:wrap">${sum.map((f) => { const d = ENEMIES[f.type]; return `<div class="foe ${d.boss ? 'boss' : ''} ${this.save.seen[f.type] ? '' : 'new'}" data-tip="<b>${d.name}</b>${d.text}"><img src="${thumb('e:' + f.type)}" alt="">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`; }).join('')}</div>
-          <p class="danger">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, tu perds ${sim.meta.insurance ? 'presque ' : ''}tout.</p>
-          <button class="btn rouge" data-a="stay">Rester à table</button></div>
-      </div></div>`, {
+          ${burn ? '<p class="danger">La nuit use la bougie : rester te coûte 1 flamme.</p>' : ''}
+          <p class="danger">Flamme : ${sim.flame - burn}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
+          <button class="btn rouge" data-a="stay">Rester à table${burn ? '<span class="sub">−1 flamme</span>' : ''}</button></div>
+      </div>
+      ${off ? `<div class="offer"><p>${off[0]}</p><button class="btn petit" data-a="offer">${off[1]}</button></div>` : ''}</div>`, {
       leave: () => { this.ui.closeModal(); this.bark('choiceLeave', true, 'calme'); sim.leave(); },
       stay: () => { this.ui.closeModal(); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(); },
+      offer: () => {
+        const o = sim.acceptOffer(); if (!o) return;
+        this.audio.sfx('sacrifice'); this.cabin.host.gesture('prendre'); this.cabin.host.setMood('avide');
+        this.ui.toast(o.card ? 'Tu reçois : ' + CARDS[o.card].name : o.unit ? o.unit + ' est à lui. Prime +0,35.' : '+5 braises. Elles viendront plus nombreuses.');
+        this.choiceModal();
+      },
     });
   }
 
   async endRun(res) {
     const r = this.run; if (!r) return;
     const A = this.audio, host = this.cabin.host, save = this.save;
-    this.ui.closeModal(); this.ui.hush(); this.clearSel();
+    this.ui.closeModal(); this.ui.hush(); this.clearSel(); this.ui.clearGhost(); this.speedHold = false;
     this.ui.hide('hand', 'actions', 'wave', 'detail'); this.ui.pointer(null);
     const lost = res.outcome === 'perdu';
     // applique le résultat à la sauvegarde
@@ -694,38 +717,66 @@ class Game {
   async tutorial() {
     const r = this.run, sim = r.sim, T = LINES.tuto;
     const until = async (cond) => { while (this.run === r && !cond()) await wait(120); return this.run === r; };
+    const say = (line, hold = 60000) => this.ui.say(line, { hold, bark: true });
     r.tuto.step = 0;
     await wait(500);
-    this.ui.say(T.place, { hold: 60000 });
+    say(T.place);
     if (!await until(() => sim.units.some((u) => u.kind === 'tourelle'))) return;
     r.tuto.step = 1; this.audio.sfx('reward', { vol: 0.5 });
-    if (!sim.hand.includes('machoires')) sim.hand.push('machoires'); // le Cirier glisse un piège
     this.cabin.host.gesture('donner');
-    this.ui.say(T.trap, { hold: 60000 });
+    say(T.trap);
     if (!await until(() => sim.units.some((u) => u.kind === 'piege') || sim.phase !== 'prep')) return;
     r.tuto.step = 2;
-    this.ui.say(T.bell, { hold: 60000 });
+    say(T.bell);
     if (!await until(() => sim.phase === 'vague')) return;
     this.ui.hush(); r.tuto.step = 3;
-    if (!await until(() => sim.phase === 'recompense' || sim.phase === 'choix' || sim.outcome)) return;
-    if (r.tuto) r.tuto.step = 4;
+    // pendant la vague : l'allumette sur le tas
+    if (!await until(() => sim.phase !== 'vague' || sim.enemies.filter((e) => e.d > 2.5).length >= 3)) return;
+    if (sim.phase === 'vague' && sim.hand.includes('allumette')) {
+      r.tuto.step = 3.5; this.speedHold = true;
+      say(T.match);
+      const t0 = performance.now();
+      if (!await until(() => sim.phase !== 'vague' || !sim.hand.includes('allumette') || performance.now() - t0 > 14000)) return;
+      this.speedHold = false;
+      if (sim.phase === 'vague') say(T.matchOk, 2400);
+    }
+    r.tuto.step = 4;
     if (!await until(() => sim.phase === 'prep' || sim.outcome)) return;
     if (sim.outcome) return;
-    await this.ui.say([T.braise, T.block], { hold: 4200 });
-    if (r.tuto) r.tuto.step = 5;
+    // préparation de la vague 2 : le sacrifice
+    if (sim.hand.includes('chevre')) {
+      r.tuto.step = 5;
+      say(T.goat);
+      if (!await until(() => sim.units.some((u) => u.id === 'chevre') || sim.phase !== 'prep')) return;
+      if (sim.phase === 'prep') {
+        r.tuto.step = 6;
+        this.cabin.host.gesture('pencher'); this.cabin.host.setMood('avide');
+        say(T.knife);
+        if (!await until(() => !sim.units.some((u) => u.id === 'chevre') || sim.phase !== 'prep')) return;
+        if (sim.phase === 'prep') await this.ui.say([T.knifeOk, T.braise], { hold: 3600, bark: true });
+      }
+    }
+    if (this.run === r) r.tuto.step = 9;
   }
   tutoPointer() {
     const r = this.run, sim = r.sim, st = r.tuto.step; const ui = this.ui;
     let p = null;
     const cellPx = (c, row) => this.project(new THREE.Vector3(cellX(c), BOARD_Y + 0.3, cellZ(row)));
     const cardPx = (id) => { const i = sim.hand.indexOf(id); const el = ui.el.hand.children[i]; if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 4 }; };
-    if (sim.phase === 'prep' && !ui.modalOpen) {
-      if (st === 0) p = r.sel >= 0 && sim.hand[r.sel] === 'cloueuse' ? cellPx(3, 4) : cardPx('cloueuse');
-      else if (st === 1) p = r.sel >= 0 && sim.hand[r.sel] === 'machoires' ? cellPx(4, 5) : cardPx('machoires');
-      else if (st === 2) { const b = ui.rect('bell'); if (b) p = { x: b.left + b.width / 2, y: b.top + 2 }; }
+    const selIs = (id) => r.sel >= 0 && sim.hand[r.sel] === id;
+    if (!ui.modalOpen && !ui.drag) {
+      if (sim.phase === 'prep') {
+        if (st === 0) p = selIs('cloueuse') ? cellPx(3, 4) : cardPx('cloueuse');
+        else if (st === 1) p = selIs('machoires') ? cellPx(4, 5) : cardPx('machoires');
+        else if (st === 2) { const b = ui.rect('bell'); if (b) p = { x: b.left + b.width / 2, y: b.top + 2 }; }
+        else if (st === 5) p = selIs('chevre') ? cellPx(5, 3) : cardPx('chevre');
+        else if (st === 6) { const u = sim.units.find((x) => x.id === 'chevre'); const b = document.querySelector('#detail [data-act="sacrifice"]'); if (b && r.selUnit === u) { const q = b.getBoundingClientRect(); p = { x: q.left + q.width / 2, y: q.top + 2 }; } else if (u) p = cellPx(u.c, u.r); }
+      } else if (sim.phase === 'vague' && st === 3.5) {
+        if (selIs('allumette')) { let lead = null; for (const e of sim.enemies) if (!lead || e.d > lead.d) lead = e; if (lead) p = this.project(new THREE.Vector3(lead.x, BOARD_Y + 0.5, lead.z)); } else p = cardPx('allumette');
+      }
     }
     if (p) ui.pointer(p.x, p.y); else ui.pointer(null);
-    if (st >= 5) { ui.pointer(null); r.tuto = null; }
+    if (st >= 9) { ui.pointer(null); r.tuto = null; }
   }
 }
 

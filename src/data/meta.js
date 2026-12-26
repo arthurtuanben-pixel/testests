@@ -17,7 +17,7 @@ export function metaFromSave(save) {
   return {
     flameMax: 5 + (u.meche || 0),
     braiseStart: 4 + (u.foyer || 0),
-    braiseWave: 3 + (u.tisonnier || 0),
+    braiseWave: 4 + (u.tisonnier || 0),
     handStart: 5 + (u.manches || 0),
     drawWave: 2 + (u.doigts || 0),
     insurance: 0.25 * (u.sac || 0),
@@ -116,6 +116,7 @@ export const LINES = {
   shop: ['Regarde. Touche avec les yeux. Paie avec la ferraille.', 'Celle-là a déjà servi. Elle n\'en dit rien.'],
   cantAfford: ['Il te manque de quoi payer.', 'Reviens plus riche.'],
   idle: ['Prends ton temps. Elles, elles ne le prennent pas.', 'La bougie baisse.', 'Tu réfléchis. C\'est nouveau.'],
+  carnage: ['Encore.', 'Oui. Comme ça.', 'Elles tombent en grappes.', 'J\'entends la ferraille pleuvoir.'],
   oilFire: ['De l\'huile, puis du feu. Tu as compris quelque chose.', 'Ça brûle bien. Ça sent le progrès.'],
   greed: ['Recel. Tu deviens comme moi.'],
   tuto: {
@@ -124,7 +125,12 @@ export const LINES = {
     bell: 'Quand tu es prêt, sonne la cloche.',
     loot: 'Tu vois ? La ferraille va dans ton sac.',
     braise: 'Tes braises paient tes cartes. Je t\'en redonne à chaque vague.',
-    block: 'Le Chien se pose sur le chemin : il bloque. L\'Allumette, garde-la pour quand ça grouille.',
+    block: 'Le Chien se pose sur le chemin : il bloque.',
+    match: 'Elles grouillent. L\'Allumette : lance-la sur le tas.',
+    matchOk: 'Voilà. Ça sent déjà meilleur.',
+    goat: 'Une Chèvre noire. Pose-la sur le chemin.',
+    knife: 'Maintenant touche-la… et sacrifie-la. Il faut savoir donner.',
+    knifeOk: 'Tu vois. Rien ne se perd. Tout fond.',
     choice: ['Maintenant, écoute bien.', 'Tu peux partir avec ton sac. Il est à toi.', 'Ou rester. La nuit paie mieux ceux qui restent.', 'Mais si la flamme meurt… le sac est à moi.'],
   },
 };

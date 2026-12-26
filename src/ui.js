@@ -42,9 +42,12 @@ export class UI {
     this._hudKey = '';
     document.addEventListener('pointerover', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) this._tip(t); else this._tip(null); });
     document.addEventListener('pointerdown', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) this._tip(t); else this._tip(null); }, true);
+    addEventListener('pointermove', (e) => this._dragMove(e));
+    addEventListener('pointerup', (e) => this._dragEnd(e, false));
+    addEventListener('pointercancel', (e) => this._dragEnd(e, true));
     // clic sur un bouton : petit son
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.btn, .zone, .pill.btnlike, .seg button'); if (b && !b.disabled) this.k.audio.sfx(b.classList.contains('back') ? 'ui_back' : 'ui_click'); });
-    document.addEventListener('pointerover', (e) => { const b = e.target.closest && e.target.closest('.btn, .zone'); if (b && b !== this._hov) { this._hov = b; this.k.audio.sfx('ui_hover', { vol: 0.4 }); } if (!b) this._hov = null; });
+    document.addEventListener('pointerover', (e) => { const b = e.target.closest && e.target.closest('.btn, .zone'); if (b && b !== this._hov) { this._hov = b; this.k.audio.sfx('ui_hover'); } if (!b) this._hov = null; });
   }
   show(...names) { for (const n of names) this.el[n].classList.remove('hidden'); }
   hide(...names) { for (const n of names) this.el[n].classList.add('hidden'); }
@@ -116,6 +119,7 @@ export class UI {
   // ------------------------------------------------------------------ main
   setHand(hand, braise, levels = {}, fresh = -1) {
     const el = this.el.hand;
+    if (this.drag) return; // ne reconstruis pas la main pendant qu'on tient une carte
     const key = hand.join(',') + '|' + braise + '|' + this.sel;
     if (key === this._handKey) return;
     this._handKey = key; this.handIds = [...hand];
@@ -139,31 +143,31 @@ export class UI {
   relayout() { this._handKey = ''; this._layoutHand(); }
   _bindCard(c, i) {
     c.addEventListener('pointerdown', (e) => {
-      if (e.button > 0) return;
+      if (e.button > 0 || this.drag) return;
       e.preventDefault();
-      this.drag = { i, x: e.clientX, y: e.clientY, moved: false, id: this.handIds[i], pid: e.pointerId };
-      try { c.setPointerCapture(e.pointerId); } catch (err) { /* rien */ }
+      this.drag = { i, x: e.clientX, y: e.clientY, moved: false, id: this.handIds[i], pid: e.pointerId, el: c, ghost: null };
     });
-    c.addEventListener('pointermove', (e) => {
-      const d = this.drag; if (!d || d.i !== i) return;
-      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) {
-        d.moved = true; c.classList.add('drag');
-        const g = c.cloneNode(true); g.id = 'ghost'; g.className = c.className.replace('drag', '').replace('sel', '') + ' '; g.style.cssText = ''; document.body.appendChild(g); d.ghost = g;
-        this.k.onDragStart(i);
-      }
-      if (d.moved) { d.ghost.style.left = e.clientX + 'px'; d.ghost.style.top = e.clientY + 'px'; const over = this.k.onDragMove(i, e.clientX, e.clientY); d.ghost.style.opacity = over ? '0.35' : '0.9'; }
-    });
-    const end = (e, cancel) => {
-      const d = this.drag; if (!d || d.i !== i) return;
-      this.drag = null; c.classList.remove('drag');
-      if (d.ghost) d.ghost.remove();
-      if (d.moved) this.k.onDrop(i, e.clientX, e.clientY, cancel); else if (!cancel) this.k.onCardTap(i);
-    };
-    c.addEventListener('pointerup', (e) => end(e, false));
-    c.addEventListener('pointercancel', (e) => end(e, true));
     c.addEventListener('pointerenter', () => { if (!this.drag && this.sel < 0 && matchMedia('(hover: hover)').matches) this.k.onCardHover(i); });
     c.addEventListener('pointerleave', () => { if (!this.drag && this.sel < 0) this.k.onCardHover(-1); });
   }
+  _dragMove(e) {
+    const d = this.drag; if (!d || e.pointerId !== d.pid) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) {
+      d.moved = true; d.el.classList.add('drag');
+      const g = d.el.cloneNode(true); g.id = 'ghost'; g.className = d.el.className.replace('drag', '').replace('sel', ''); g.style.cssText = '';
+      document.body.appendChild(g); d.ghost = g;
+      this.k.onDragStart(d.i);
+    }
+    if (d.moved) { d.ghost.style.left = e.clientX + 'px'; d.ghost.style.top = e.clientY + 'px'; const over = this.k.onDragMove(d.i, e.clientX, e.clientY); d.ghost.style.opacity = over ? '0.4' : '0.92'; }
+  }
+  _dragEnd(e, cancel) {
+    const d = this.drag; if (!d || e.pointerId !== d.pid) return;
+    this.drag = null; d.el.classList.remove('drag');
+    this.clearGhost();
+    this._handKey = '';
+    if (d.moved) this.k.onDrop(d.i, e.clientX, e.clientY, cancel); else if (!cancel) this.k.onCardTap(d.i);
+  }
+  clearGhost() { document.querySelectorAll('#ghost').forEach((g) => g.remove()); if (this.drag) { this.drag.el.classList.remove('drag'); this.drag = null; } }
   select(i) { this.sel = i; this._handKey = ''; }
 
   // ------------------------------------------------------------------ détail

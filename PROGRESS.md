@@ -1,20 +1,26 @@
 # PROGRESS — Cire & Ferraille
 
-Mis à jour : 26/12 23:30 (Berlin). Une autre session peut reprendre ici.
+Mis à jour : 27/12 00:10 (Berlin). Une autre session peut reprendre ici (lis aussi DECISIONS.md).
 
 ## Fait
-- Socle : Three.js r188 dans `/vendor`, polices pixel (OFL) dans `/assets/fonts`, `.nojekyll`, serveur statique `tools/serve.mjs`.
-- Pipeline PSX (`src/psx.js`) : basse résolution, vertex snapping, textures affines, éclairage par sommet, brouillard, tramage 15 bits, CRT réglable.
-- Constructeur low-poly (`src/geo.js`), textures procédurales (`src/textures.js`), palette (`src/palette.js`).
-- Données : 43 cartes (`src/data/cards.js`), 13 ennemis + 3 boss (`src/data/enemies.js`), 4 zones + générateur de vagues (`src/data/zones.js`).
-- Simulation pure (`src/sim.js`) + bot qui joue des veillées entières (`src/bot.js`, `tools/balance.mjs`).
-- Maquette 3D (`src/board.js`), vue/effets (`src/view.js`), interface HTML (`src/ui.js`, `css/style.css`), sauvegarde (`src/save.js`).
+- **Jeu complet et jouable** de l'écran-titre à la fin : intro, tutoriel intégré (pose, piège, cloche, allumette en pleine vague, sacrifice), 4 zones, 3 boss, extraction, cabane (deck, marché, établi, secrets, réglages), sauvegarde locale, fin.
+- **Contenu** : 43 cartes (15 tourelles, 8 pièges, 7 créatures, 13 rituels dont 3 secrètes), 13 machines + 3 boss, 4 zones avec météo qui change les règles, 8 améliorations de cabane, 5 secrets + fin.
+- **Rendu PSX** (`src/psx.js`) : basse résolution, vertex snapping, textures affines, éclairage par sommet, brouillard, tramage 15 bits, CRT réglable. Écran-titre : fond du labo « Fonds d'accueil » fondu sur la cabane 3D.
+- **Tout procédural** : modèles (`models_cards.js`, `models_enemies.js`, `cabin.js`), textures, sons et musique (`audio.js`).
+- **Simulation pure** (`src/sim.js`) + bot (`src/bot.js`) : équilibrage par parties entières (`npm run bot`).
+- **Tests** : `npm test` = 13 tests de simulation + fumée Playwright (PC, portrait, paysage). `node tests/audio.spec.mjs` pour l'audio.
+- **Cycles** : 1 (premières captures : cartes, HUD mobile, lisibilité), 2 (équilibrage au bot, économie), 3 (critique sévère n°1 : fun 5, lisibilité 5, beauté 7, performance 7).
 
-## En cours
-- `src/main.js` (boucle, caméra, déroulé d'une veillée, tutoriel), cabane/hub, méta-progression.
-- Sous-agents : modèles des cartes, modèles des ennemis/décors, cabane + hôte, audio procédural.
+## En cours (cycle 4 : réponse à la critique n°1)
+- Fun : vrai dilemme partir/rester (la mèche fond quand on reste, prime de vague, cartes trouvées montrées dans le sac, offres du Cirier), carnage = braise, tutoriel plus actif.
+- Lisibilité (sous-agent) : ennemis plus grands, barres de vie, pictogrammes d'état, chemins contrastés, effets de combat, chute de capsule.
+- Bugs corrigés : glisser-déposer, menu pause, abandon sans confirmation.
 
-## À faire
-- Écran-titre avec le fond du labo « Fonds d'accueil ».
-- Tests (`npm test`), équilibrage au bot, cycles Playwright PC + mobile, critique sévère tous les 3 cycles.
-- README, CREDITS.md.
+## À faire ensuite
+- Revoir les captures après ces changements, relancer une critique sévère (cycle 6).
+- Idées en réserve : bestiaire dans la cabane, contrats de veillée, mode sans fin après la fin, plus de répliques.
+- Dès 07:15 : corrections seulement, puis résumé de la nuit dans le README.
+
+## Repères
+- Mode de test sans toucher à la sauvegarde : `index.html?run=clairiere&auto=1&deck=mid&wave=4&speed=2`, `index.html?run=hub&rich=1`.
+- Outils : `tools/play.mjs`, `tools/burst.mjs`, `tools/zones.mjs`, `tools/hubshots.mjs`, `tools/balance.mjs`, `tools/shot.mjs`.

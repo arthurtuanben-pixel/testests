@@ -43,18 +43,23 @@ p = await cardPos('machoires'); if (p) { await tap(p[0], p[1]); await page.waitF
 await shot('piege-pose');
 await page.waitForSelector('#bell', { timeout: 5000 }); await page.click('#bell');
 await page.waitForTimeout(2500); await shot('vague1-capsule');
-await page.waitForTimeout(4000); await shot('vague1-combat');
+await page.waitForFunction(() => { const r = window.__game.run; return (r.tuto && r.tuto.step === 3.5) || r.sim.phase !== 'vague'; }, null, { timeout: 40000 }).catch(() => {});
+await page.waitForTimeout(700); await shot('lecon-allumette');
+p = await cardPos('allumette');
+if (p) { await tap(p[0], p[1]); await page.waitForTimeout(300); const lead = await page.evaluate(() => { const g = window.__game; const V = g.camera.position.constructor; let l = null; for (const e of g.run.sim.enemies) if (!l || e.d > l.d) l = e; if (!l) return null; const q = g.project(new V(l.x, 0.4, l.z)); return [q.x, q.y]; }); if (lead) { await tap(lead[0], lead[1]); await page.waitForTimeout(350); await shot('allumette-lancee'); } }
+await page.waitForTimeout(1500); await shot('vague1-combat');
 console.log('état', JSON.stringify(await st()));
 // laisse finir la vague 1, pose ce qu'on peut, lance la 2
 for (let k = 0; k < 60; k++) { const s = await st(); if (s.phase !== 'vague') break; await page.waitForTimeout(500); }
 await page.waitForTimeout(1500); await shot('apres-vague1');
 console.log('état', JSON.stringify(await st()));
-for (let k = 0; k < 12; k++) {
+for (let k = 0; k < 40; k++) {
   const s = await st();
   if (s.phase === 'recompense') { await page.waitForSelector('[data-a="pick"]'); await shot('recompense'); await page.click('[data-a="pick"]'); await page.waitForTimeout(600); continue; }
   if (s.phase === 'choix') { const blk = await page.evaluate(() => document.getElementById('dialogue').classList.contains('block') && !document.getElementById('dialogue').classList.contains('hidden')); if (blk) { await page.click('#dialogue'); await page.waitForTimeout(250); continue; } const ok = await page.$('[data-a="stay"]'); if (ok) { await shot('choix'); await page.click('[data-a="stay"]'); await page.waitForTimeout(800); } else await page.waitForTimeout(500); continue; }
   if (s.phase === 'prep') {
     // joue via la simulation les cartes posables (le bot), pour avancer vite
+    if (s.wave === 1) { await page.waitForTimeout(1500); await shot('lecon-chevre'); }
     await page.evaluate(async () => { const { botPrep } = await import('./src/bot.js'); botPrep(window.__game.run.sim); });
     await page.waitForTimeout(700); await shot('prep-vague' + (s.wave + 1));
     await page.click('#bell').catch(() => {});

@@ -12,7 +12,7 @@ export const ZONES = [
     paths: [[[1, 0], [1, 2], [5, 2], [5, 5], [2, 5], [2, 7], [3, 7], [3, 8]]],
     blocks: [[6, 0], [3, 0], [0, 4], [3, 3], [6, 7], [0, 8], [4, 6]],
     decor: { ground: 'herbe', props: ['sapin', 'sapin', 'rocher', 'souche', 'buisson', 'sapin'], border: ['sapin', 'sapin', 'rocher', 'buisson'] },
-    palette: { ground: 0x4a6a3a, ground2: 0x3a5632, path: 0x7a6040, fog: 0x06080a, accent: 0x6aa060, amb: [0.11, 0.12, 0.13] },
+    palette: { ground: 0x3e6234, ground2: 0x34562e, path: 0xb09060, path2: 0xa38455, edge: 0x3a2a1a, chev: 0x6e5636, drop: 0x4a3a2c, fog: 0x06080a, accent: 0x6aa060, amb: [0.11, 0.12, 0.13] },
     weather: 'brume', mods: {}, modText: 'Brume légère : rien à signaler. Profites-en.',
     pool: [['tique', 0], ['glaneur', 0], ['bourdon', 2], ['blinde', 4], ['couveuse', 5]],
     intro: 'Une clairière. Des sapins. Trop calme.',
@@ -26,18 +26,18 @@ export const ZONES = [
     ],
     blocks: [[3, 0], [1, 4], [0, 6], [6, 4], [5, 3], [1, 8], [6, 8], [2, 6]],
     decor: { ground: 'vase', props: ['epave', 'roseaux', 'tronc_noye', 'roseaux', 'epave', 'arbre_mort'], border: ['roseaux', 'arbre_mort', 'epave', 'roseaux'] },
-    palette: { ground: 0x3a4a46, ground2: 0x2a3a3c, path: 0x5a5244, fog: 0x060a0c, accent: 0x5a8a8a, amb: [0.10, 0.12, 0.14] },
+    palette: { ground: 0x2c403e, ground2: 0x243634, path: 0x9a8a62, path2: 0x8e7e58, edge: 0x1c1a16, chev: 0x5a4e36, drop: 0x3a3428, fog: 0x060a0c, accent: 0x5a8a8a, amb: [0.11, 0.13, 0.15] },
     weather: 'pluie', mods: { burnDur: 0.65, chain: 1 }, modText: 'Pluie : les brûlures durent moins longtemps, mais la foudre saute une fois de plus.',
     pool: [['tique', 0], ['glaneur', 0], ['levrier', 1], ['bourdon', 1], ['blinde', 2], ['soudeur', 3], ['brouilleur', 4], ['couveuse', 4], ['spectre', 6]],
     intro: 'Le marais digère les machines. Lentement.',
   },
   {
     id: 'col', name: 'Le Col Blanc', sub: 'Le froid conserve tout. Même elles.',
-    hpMul: 2.85, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
+    hpMul: 2.7, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
     paths: [[[5, 0], [5, 1], [1, 1], [1, 3], [5, 3], [5, 5], [1, 5], [1, 7], [3, 7], [3, 8]]],
     blocks: [[0, 0], [6, 2], [3, 2], [0, 4], [3, 4], [6, 6], [3, 6], [6, 8], [0, 8]],
     decor: { ground: 'neige', props: ['sapin_neige', 'rocher_neige', 'congere', 'sapin_neige', 'rocher_neige'], border: ['sapin_neige', 'rocher_neige', 'congere'] },
-    palette: { ground: 0xb8c4d2, ground2: 0x98a8bc, path: 0x7a8494, fog: 0x080a10, accent: 0x8ab0d8, amb: [0.12, 0.13, 0.17] },
+    palette: { ground: 0xaebccc, ground2: 0x9cacc0, path: 0x5a4838, path2: 0x524234, edge: 0x241c18, chev: 0xa89478, drop: 0x2c2420, fog: 0x080a10, accent: 0x8ab0d8, amb: [0.12, 0.13, 0.17] },
     weather: 'neige', mods: { slowMul: 1.3, freezeMul: 1.4 }, modText: 'Grand froid : gel et ralentissements sont plus forts. L\'huile fige : elle ne ralentit plus.',
     pool: [['glaneur', 0], ['levrier', 0], ['bourdon', 0], ['blinde', 1], ['spectre', 2], ['bouclier', 3], ['soudeur', 3], ['belier', 5], ['obusier', 6], ['couveuse', 2], ['brouilleur', 4]],
     intro: 'Là-haut, on entend le ciel grincer.',
@@ -51,8 +51,8 @@ export const ZONES = [
     ],
     blocks: [[3, 0], [0, 2], [6, 3], [3, 6], [0, 6], [1, 8], [6, 8], [2, 1]],
     decor: { ground: 'cendre', props: ['pic_cendre', 'debris', 'os_geant', 'pic_cendre', 'debris'], border: ['pic_cendre', 'debris', 'os_geant'] },
-    palette: { ground: 0x3a3236, ground2: 0x2a2428, path: 0x5a3a30, fog: 0x0a0504, accent: 0xff5a1a, amb: [0.15, 0.10, 0.10] },
-    weather: 'cendres', mods: { burnDps: 1.4, braiseKills: 7 }, modText: 'Cendres chaudes : les brûlures cuisent plus fort, et les carcasses rendent plus de braises.',
+    palette: { ground: 0x2c282e, ground2: 0x242026, path: 0x9c8468, path2: 0x90795e, edge: 0xff6a1e, edgeGlow: 0.75, chev: 0x54402e, drop: 0x3a2a22, fog: 0x0a0504, accent: 0xe8905a, amb: [0.20, 0.17, 0.17] },
+    weather: 'cendres', mods: { burnDps: 1.4, carnage: 3 }, modText: 'Cendres chaudes : les brûlures cuisent plus fort, et un carnage (3 machines d\'un coup) rend une braise.',
     pool: [['glaneur', 0], ['levrier', 0], ['bourdon', 0], ['blinde', 0], ['couveuse', 1], ['spectre', 1], ['bouclier', 2], ['soudeur', 2], ['brouilleur', 2], ['belier', 3], ['obusier', 4], ['mante', 5]],
     bossAt: { 4: 'glas', 8: 'enclume', 11: 'archange' },
     intro: 'Tout en bas, quelque chose bat encore.',
@@ -84,11 +84,12 @@ import { ENEMIES } from './enemies.js';
  * Renvoie la vague `w` (0-indexée) : { groups:[{type,count,gap,delay,path}], boss, budget, label }
  * rand : générateur 0..1 (déterministe par veillée)
  */
-export function makeWave(zone, w, rand, extraElites = 0) {
+export function makeWave(zone, w, rand, extraElites = 0, budgetMul = 1) {
   const last = w === zone.waves - 1;
   const bossId = zone.bossAt ? zone.bossAt[w] : (last ? zone.boss : null);
   const nPaths = zone.paths.length;
   let budget = (9 + w * 6.5 + w * w * 1.5) * (zone.final ? 0.95 : 1);
+  budget *= budgetMul;
   if (bossId) budget *= 0.55;
   const pool = zone.pool.filter(([, from]) => w >= from).map(([id]) => id);
   const groups = [];
