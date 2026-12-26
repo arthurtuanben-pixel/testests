@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Galerie de modèles</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;display:block}
+#lab{position:fixed;left:6px;top:4px;color:#e8d9a8;font:12px monospace;white-space:pre;pointer-events:none}</style></head>
+<body><canvas id="c"></canvas><div id="lab"></div>
+<script type="module">
+// Galerie : ?mod=../src/xxx.js&fn=buildModel&ids=a,b,c&cols=6&zoom=1&light=1&t=0&anim=1&moving=1
+import { THREE, PSXRenderer, G, setLight, setDefaultMap, psxMaterial } from '../src/psx.js';
+import { TEX } from '../src/textures.js';
+import { geo } from '../src/geo.js';
+const q = new URLSearchParams(location.search);
+setDefaultMap(TEX.grain());
+const psx = new PSXRenderer(document.getElementById('c'));
+psx.setQuality({ resH: +(q.get('res') || 300), crt: +(q.get('crt') ?? 0.5) });
+const scene = new THREE.Scene();
+const mod = await import(q.get('mod') || '../src/models.js');
+const fn = mod[q.get('fn') || 'buildModel'];
+let ids = (q.get('ids') || '').split(',').filter(Boolean);
+if (!ids.length && mod.MODEL_IDS) ids = mod.MODEL_IDS;
+const cols = +(q.get('cols') || Math.min(8, ids.length || 1));
+const rows = Math.ceil(ids.length / cols);
+const sp = +(q.get('sp') || 1.4);
+const groups = [];
+ids.forEach((id, i) => {
+  let g;
+  try { g = fn(id); } catch (e) { console.error('modèle', id, e); return; }
+  if (!g) { console.error('modèle manquant', id); return; }
+  g.position.set((i % cols - (cols - 1) / 2) * sp, 0, (Math.floor(i / cols) - (rows - 1) / 2) * sp);
+  if (q.get('ry')) g.rotation.y = +q.get('ry');
+  scene.add(g); groups.push(g);
+});
+// sol quadrillé sombre
+const gb = geo();
+gb.plane(cols * sp + 2, rows * sp + 2, cols * 2 + 2, rows * 2 + 2, { color: 0x3a3a34, y: 0, uvScale: [cols + 1, rows + 1] });
+scene.add(new THREE.Mesh(gb.build(), psxMaterial({ map: TEX.grass() })));
+const light = +(q.get('light') ?? 1);
+G.uAmbient.value.setRGB(0.22 * light, 0.2 * light, 0.24 * light);
+setLight(0, 0, 3.2, 1.5, 0xffb060, 1.5 * light, 14);
+setLight(1, -4, 2.5, -2, 0x4060a0, 0.5 * light, 12);
+G.uFogColor.value.set(0x05040a); G.uFogNear.value = 14; G.uFogFar.value = 40;
+const zoom = +(q.get('zoom') || 1);
+const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+const span = Math.max(cols * sp, rows * sp * 1.6) / zoom;
+const pitch = +(q.get('pitch') || 0.75);
+cam.position.set(0, span * Math.sin(pitch) * 1.05 + 0.5, span * Math.cos(pitch) * 1.05 + 0.4);
+cam.lookAt(0, 0.3, 0);
+function resize() { psx.resize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+document.getElementById('lab').textContent = q.get('labels') === '0' ? '' : ids.map((id, i) => (i % cols === 0 && i ? '\n' : '') + id.padEnd(13)).join('');
+const anim = q.get('anim') !== '0';
+const t0 = +(q.get('t') || 0);
+const st = { moving: q.get('moving') !== '0', fire: 0, aim: 0, stun: 0, hp: 1 };
+let last = performance.now(), t = t0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (anim) t += dt;
+  G.uTime.value = t;
+  st.fire = Math.max(0, 1 - (t % 1.2) * 2.5); st.aim = Math.sin(t * 0.8) * 0.9;
+  for (const g of groups) { try { g.userData.anim && g.userData.anim(t, st, dt); } catch (e) { console.error(e); g.userData.anim = null; } }
+  psx.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__ready = true;
+</script></body></html>
