@@ -6,7 +6,7 @@
   --noir: #0b0806; --suie: #17120f; --brun: #2a1d15; --bord: #4a3626; --bord2: #6b4a2f;
   --creme: #fbf6ea; --cire: #e8d9a8; --doux: #b8a888; --or: #ecc766; --or-texte: #2b2208;
   --braise: #f2561d; --flamme: #ffd27a; --rouge: #dd3c40; --froid: #a9c0e8; --acier: #3f5a92; --vert: #9ad06a;
-  --cw: 96px; --ch: 134px;            /* taille d'une carte en main */
+  --cw: 112px; --ch: 158px;            /* taille d'une carte en main */
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
   --pix: 'Jersey 10', 'VT323', monospace; --txt: 'VT323', 'Jersey 10', monospace; --goth: 'Jacquard 12', 'Jersey 10', serif;
 }
@@ -93,11 +93,11 @@ img { image-rendering: pixelated; }
   color: #2a1d15; transform-origin: 50% 120%; transform: rotate(var(--rot, 0deg)) translateY(var(--dy, 0px)); transition: transform .12s ease-out, filter .12s, box-shadow .12s; touch-action: none; }
 .card .cost { position: absolute; left: -7px; top: -7px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-size: 26px; line-height: 1; padding-bottom: 3px;
   color: #fff3d8; background: var(--braise); border: 2px solid #2a1d15; border-radius: 50%; box-shadow: 0 2px 0 #000; text-shadow: 0 1px 0 #5a1c08; z-index: 2; }
-.card .name { height: 30px; padding: 1px 3px 0 20px; font-size: 17px; line-height: .86; display: flex; align-items: center; justify-content: center; text-align: center; letter-spacing: .2px; }
-.card .art { margin: 0 4px; height: calc(var(--cw) * .56); background: radial-gradient(ellipse at 50% 70%, #4a3626 0%, #1c130e 75%); border: 2px solid #2a1d15; border-radius: 3px; overflow: hidden; position: relative; }
-.card .art img { position: absolute; left: 50%; top: 50%; width: calc(var(--cw) * .62); height: calc(var(--cw) * .62); transform: translate(-50%, -52%); }
+.card .name { height: 30px; padding: 1px 3px 0 20px; font-size: 18.5px; line-height: .86; display: flex; align-items: center; justify-content: center; text-align: center; letter-spacing: .2px; }
+.card .art { margin: 0 4px; height: calc(var(--cw) * .58); background: radial-gradient(ellipse at 50% 75%, #6b4a2f 0%, #2a1d15 60%, #17120f 100%); border: 2px solid #2a1d15; border-radius: 3px; overflow: hidden; position: relative; }
+.card .art img { position: absolute; left: 50%; top: 50%; width: calc(var(--cw) * .68); height: calc(var(--cw) * .68); transform: translate(-50%, -52%); }
 .card .type { font-family: var(--txt); font-size: 14px; text-align: center; line-height: 1; margin-top: 2px; text-transform: uppercase; letter-spacing: 1px; opacity: .8; }
-.card .txt { font-family: var(--txt); font-size: 13.5px; line-height: .92; padding: 2px 4px; text-align: center; overflow: hidden; }
+.card .txt { font-family: var(--txt); font-size: 14px; line-height: .9; padding: 2px 4px 0; text-align: center; overflow: hidden; max-height: calc(var(--ch) - 30px - var(--cw) * .58 - 26px); }
 .card .lvl { position: absolute; right: 3px; top: 2px; font-size: 15px; color: #8a4a12; }
 .card.t-tourelle { --tc: #b8923a; } .card.t-piege { --tc: #7c8088; } .card.t-creature { --tc: #8a1c1c; } .card.t-rituel { --tc: #5b3c8a; }
 .card::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--tc); border-radius: 0 0 3px 3px; }
@@ -117,7 +117,7 @@ img { image-rendering: pixelated; }
 #ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -60%) scale(.8) rotate(-4deg); opacity: .9; }
 
 /* ------------------------------------------------------------------ panneau de détail */
-#detail { position: absolute; right: 8px; bottom: calc(var(--ch) + 40px + var(--safe-b)); width: min(300px, 62vw); pointer-events: auto; z-index: 25;
+#detail { position: absolute; left: 8px; bottom: calc(var(--ch) + 40px + var(--safe-b)); width: min(300px, 62vw); pointer-events: auto; z-index: 25;
   background: rgba(11,8,6,.92); border: 2px solid var(--bord); border-radius: 6px; padding: 7px 10px 9px; box-shadow: 0 3px 0 #000; }
 #detail h3 { margin: 0; font-size: 26px; font-weight: normal; color: var(--or); line-height: 1; }
 #detail .meta { font-family: var(--txt); font-size: 16px; color: var(--doux); text-transform: uppercase; letter-spacing: 1px; }

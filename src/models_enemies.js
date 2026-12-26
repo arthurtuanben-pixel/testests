@@ -5,7 +5,9 @@ import { geo } from './geo.js';
 import { PAL } from './palette.js';
 
 const { PI, sin, cos, abs, max, min } = Math;
-const A = PAL.acier, AS = PAL.acierSombre, AC = PAL.acierClair, K = PAL.cable, E = PAL.oeil, H = PAL.holo;
+// acier des Séraphes : teintes de la palette, plus saturées pour rester FROIDES sous la lumière de bougie
+const cold = (c, k = 2.4) => { const col = new THREE.Color(c), h = {}; col.getHSL(h); return col.setHSL(h.h, min(1, h.s * k), h.l).getHex(); };
+const A = cold(PAL.acier), AS = cold(PAL.acierSombre), AC = cold(PAL.acierClair), K = PAL.cable, E = PAL.oeil, H = PAL.holo;
 
 // ---------------------------------------------------------------- outils
 function rng(seed, id = '') {
@@ -25,8 +27,8 @@ function aim(p, q, o) {
 }
 /** poutre (boîte étirée) entre deux points : pattes, câbles, antennes. color = côté q, color2 = côté p */
 function seg(b, p, q, w, o = {}, d = w) { const [L, t] = aim(p, q, o); return b.box(w, L, d, t); }
-/** prisme effilé entre deux points (rayon r0 en p, r1 en q) */
-function spike(b, p, q, r0, r1, n = 4, o = {}) { const [L, t] = aim(p, q, o); return b.cyl(r1, r0, L, n, t); }
+/** prisme effilé entre deux points (rayon r0 en p, r1 en q) ; pointe fine → simple cône */
+function spike(b, p, q, r0, r1, n = 4, o = {}) { const [L, t] = aim(p, q, o); return r1 <= 0.006 ? b.cone(r0, L, n, t) : b.cyl(r1, r0, L, n, t); }
 function chain(b, pts, w, o = {}) {
   for (let i = 0; i < pts.length - 1; i++) seg(b, pts[i], pts[i + 1], Array.isArray(w) ? w[i] : w, o);
   return b;
@@ -57,7 +59,7 @@ function shadow(g, r) {
 /** bouclier holographique (dôme ou sphère) que le jeu montre/cache : userData.shield */
 function shieldMesh(g, radius, y, dome) {
   const b = geo().add(new THREE.SphereGeometry(radius, 10, dome ? 4 : 7, 0, PI * 2, 0, dome ? PI / 2 : PI), { y, color: 0x405060, color2: 0xffffff, jitter: 0 });
-  const m = new THREE.Mesh(b.build(), psxMaterial({ blend: 'add', holo: 1, color: PAL.holo, lit: false, side: THREE.DoubleSide, depthWrite: false, opacity: 0.5 }));
+  const m = new THREE.Mesh(b.build(), psxMaterial({ blend: 'add', holo: 1, color: PAL.holo, lit: false, side: THREE.DoubleSide, depthWrite: false, opacity: 0.32 }));
   m.renderOrder = 5; g.add(m); g.userData.shield = m; return m;
 }
 
@@ -66,7 +68,7 @@ function shieldMesh(g, radius, y, dome) {
  * tick(w, t, f, s) : w = phase de marche (avance avec la vitesse), t = temps propre (figé si étourdi), f = s.fire.
  */
 function enemy(height, radius, build, matOpts) {
-  const g = new THREE.Group(), root = new THREE.Group(), mat = psxMaterial(matOpts), mats = [mat], u = g.userData;
+  const g = new THREE.Group(), root = new THREE.Group(), mat = psxMaterial({ emissive: 0x080c15, ...matOpts }), mats = [mat], u = g.userData;
   g.add(root);
   u.mats = mats; u.height = height; u.radius = radius;
   const tick = build(root, mat, g, mats);
@@ -90,9 +92,8 @@ const ENEMIES = {
   // Tique : minuscule, ronde, 4 pattes vives
   tique: () => enemy(0.22, 0.16, (r, mat) => {
     const b = geo();
-    b.sphere(0.1, 6, 4, { y: 0.115, sy: 0.85, sz: 1.15, color: AS, color2: K });
-    b.box(0.1, 0.03, 0.1, { y: 0.195, z: -0.03, color: A });
-    b.cyl(0.066, 0.066, 0.03, 6, { y: 0.135, z: 0.085, rx: PI / 2 - 0.5, color: K });
+    b.sphere(0.1, 5, 3, { y: 0.115, sy: 0.85, sz: 1.15, ry: PI, color: A, color2: AS });
+    b.box(0.1, 0.03, 0.1, { y: 0.195, z: -0.03, color: AC });
     eye(b, 0, 0.142, 0.095, 0.052);
     const body = mesh(b, mat, r);
     const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.06, 0.1, sz * 0.05], [sx * 0.15, 0.17, sz * 0.1], [sx * 0.18, 0, sz * 0.13]], 0.024, { color: K, color2: A }));
@@ -167,19 +168,19 @@ const ENEMIES = {
   // Carapace : cloporte blindé, plaques claires chevauchées
   blinde: () => enemy(0.3, 0.42, (r, mat) => {
     const b = geo();
-    const arch = (rt, rb, len, o) => b.add(new THREE.CylinderGeometry(rt, rb, len, 6, 1, false, PI / 2, PI), { rx: PI / 2, y: 0.04, sx: 1.5, sz: 0.95, ...o });
-    arch(0.11, 0.115, 0.72, { color: K });
+    const arch = (rt, rb, len, o) => b.add(new THREE.CylinderGeometry(rt, rb, len, 6, 1, false, PI / 2, PI), { rx: PI / 2, y: 0.04, sx: 1.7, sz: 0.95, ...o });
+    b.box(0.5, 0.07, 0.56, { y: 0.075, color: K });
     [0.15, 0.2, 0.225, 0.21, 0.16].forEach((rr, i) => {
-      const z = 0.27 - i * 0.135;
-      arch(rr * 0.84, rr, 0.18, { z, color: i % 2 ? 0x9ca6b8 : AC, color2: A });        // plaques
-      b.box(0.08, 0.03, 0.13, { y: 0.035 + rr * 0.93, z, color: AS });                   // arête rivetée
+      const z = 0.24 - i * 0.12;
+      arch(rr * 0.84, rr, 0.165, { z, color: i % 2 ? cold(0x9ca6b8) : AC, color2: A });   // plaques
+      if (i % 4) b.box(0.09, 0.03, 0.11, { y: 0.035 + rr * 0.93, z, color: AS });          // arête rivetée
     });
-    b.box(0.2, 0.09, 0.1, { y: 0.075, z: 0.4, color: K });
-    b.box(0.14, 0.045, 0.03, { y: 0.095, z: 0.455, rx: -0.4, color: E, glow: 1, jitter: 0 });   // visière rouge
-    for (const sx of [-1, 1]) seg(b, [sx * 0.07, 0.1, 0.44], [sx * 0.17, 0.17, 0.57], 0.018, { color: K });
+    b.box(0.22, 0.09, 0.1, { y: 0.075, z: 0.36, color: K });
+    b.box(0.15, 0.05, 0.03, { y: 0.1, z: 0.415, rx: -0.4, color: E, glow: 1, jitter: 0 });   // visière rouge
+    for (const sx of [-1, 1]) seg(b, [sx * 0.07, 0.1, 0.4], [sx * 0.18, 0.17, 0.54], 0.018, { color: K });
     const body = mesh(b, mat, r);
-    const legs = legSets(r, mat, [[[-1, 0.24], [1, 0.02], [-1, -0.2]], [[1, 0.24], [-1, 0.02], [1, -0.2]]],
-      (l, sx, z) => chain(l, [[sx * 0.22, 0.09, z], [sx * 0.38, 0.13, z + 0.02], [sx * 0.41, 0, z + 0.03]], 0.035, { color: K, color2: AS }));
+    const legs = legSets(r, mat, [[[-1, 0.2], [1, 0], [-1, -0.2]], [[1, 0.2], [-1, 0], [1, -0.2]]],
+      (l, sx, z) => seg(l, [sx * 0.24, 0.1, z], [sx * 0.45, 0, z + 0.03], 0.04, { color: AS, color2: A }));
     return (w) => {
       const p = w * 7;
       legs.forEach((l, i) => step(l, p + i * PI, 0.03, 0.025));
@@ -198,10 +199,10 @@ const ENEMIES = {
     const body = mesh(b, mat, r);
     const fl = geo(), hl = geo();
     for (const sx of [-1, 1]) {
-      chain(hl, [[sx * 0.07, 0, 0], [sx * 0.1, -0.1, -0.15], [sx * 0.1, -0.25, -0.04], [sx * 0.1, -0.31, 0.05]], [0.055, 0.04, 0.032], { color: AS, color2: A });
-      chain(fl, [[sx * 0.06, 0, 0], [sx * 0.08, -0.08, 0.07], [sx * 0.08, -0.18, 0.02]], [0.042, 0.032], { color: AS, color2: A });
+      chain(hl, [[sx * 0.09, 0, 0], [sx * 0.14, -0.1, -0.15], [sx * 0.14, -0.25, -0.04], [sx * 0.14, -0.31, 0.05]], [0.075, 0.045, 0.036], { color: AS, color2: AC });
+      chain(fl, [[sx * 0.07, 0, 0], [sx * 0.11, -0.08, 0.07], [sx * 0.11, -0.18, 0.02]], [0.05, 0.036], { color: AS, color2: AC });
     }
-    const hind = mesh(hl, mat, r, 0, 0.31, -0.2), front = mesh(fl, mat, r, 0, 0.18, 0.16);
+    const hind = mesh(hl, mat, r, 0, 0.31, -0.2), front = mesh(fl, mat, r, 0, 0.18, 0.08);
     return (w) => {
       const p = w * 13;
       front.rotation.x = sin(p) * 0.6; hind.rotation.x = sin(p + 2.2) * 0.5;
@@ -225,7 +226,7 @@ const ENEMIES = {
     const sm = psxMaterial({ blend: 'door', opacity: 0.55 }); mats.push(sm);
     const sac = mesh(geo().sphere(0.21, 7, 5, { sy: 1.1, color: 0xa8bcc8, color2: 0x4e6274 }), sm, core, 0, 0.36, 0);
     g.userData.sac = sac;
-    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.1, 0.58, sz * 0.08], [sx * 0.3, 0.7, sz * 0.24], [sx * 0.35, 0, sz * 0.29]], 0.026, { color: K, color2: AS }));
+    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.1, 0.58, sz * 0.08], [sx * 0.3, 0.7, sz * 0.24], [sx * 0.35, 0, sz * 0.29]], 0.026, { color: AS, color2: A }));
     return (w, t, f) => {
       const p = w * 8;
       legs.forEach((l, i) => step(l, p + i * PI, 0.04, 0.04));
@@ -244,21 +245,21 @@ const ENEMIES = {
     b.cyl(0.024, 0.04, 0.62, 4, { y: 0.56, color: AS });                                 // mât
     for (const [y, w, ry] of [[0.5, 0.34, 0], [0.66, 0.24, PI / 2]]) {                   // antennes râteaux
       b.box(w, 0.02, 0.02, { y, ry, color: K });
-      for (let i = 0; i < 4; i++) { const d = (i / 3 - 0.5) * w; b.box(0.018, 0.1, 0.018, { x: ry ? 0 : d, z: ry ? d : 0, y: y + 0.05, color: K }); }
+      for (const k of [-0.5, 0.5]) b.box(0.02, 0.12, 0.02, { x: ry ? 0 : k * w, z: ry ? k * w : 0, y: y + 0.05, color: K });
     }
     spike(b, [0, 0.86, 0], [0, 1.1, 0], 0.014, 0.006, 3, { color: K });
     b.sphere(0.028, 4, 2, { y: 1.1, color: E, glow: 1 });
     const body = mesh(b, mat, r);
     const d = geo();
-    d.cone(0.18, 0.07, 7, { rx: -PI / 2 - 0.4, color: AC, color2: A });                  // parabole
-    seg(d, [0, 0, 0], [0, 0.05, 0.12], 0.02, { color: K });
-    d.sphere(0.03, 4, 2, { y: 0.05, z: 0.12, color: E, glow: 1 });
+    d.cone(0.23, 0.08, 7, { rx: -PI / 2 - 0.4, color: AC, color2: A });                  // parabole
+    seg(d, [0, 0, 0], [0, 0.06, 0.14], 0.022, { color: K });
+    d.sphere(0.035, 4, 2, { y: 0.06, z: 0.14, color: E, glow: 1 });
     d.box(0.05, 0.08, 0.05, { y: -0.05, z: -0.03, color: AS });
     const dish = mesh(d, mat, body, 0, 0.92, 0);
     const l = geo();
-    for (let i = 0; i < 3; i++) { const a = -PI / 2 + i * 2.094, c = cos(a), s = sin(a); chain(l, [[c * 0.1, 0.2, s * 0.1], [c * 0.23, 0.27, s * 0.23], [c * 0.28, 0, s * 0.28]], 0.032, { color: K, color2: AS }); }
+    for (let i = 0; i < 3; i++) { const a = -PI / 2 + i * 2.094, c = cos(a), s = sin(a); chain(l, [[c * 0.1, 0.2, s * 0.1], [c * 0.23, 0.27, s * 0.23], [c * 0.28, 0, s * 0.28]], 0.032, { color: AS, color2: A }); }
     const legs = mesh(l, mat, r);
-    const rg = geo().torus(0.3, 0.02, 3, 10, { rx: PI / 2, jitter: 0 }).build();
+    const rg = geo().torus(0.3, 0.02, 3, 8, { rx: PI / 2, jitter: 0 }).build();
     const rings = [0, 1].map(() => {
       const m = new THREE.Mesh(rg, psxMaterial({ blend: 'add', color: H, lit: false, depthWrite: false }));
       m.position.y = 0.92; r.add(m); mats.push(m.material); return m;
@@ -284,14 +285,14 @@ const ENEMIES = {
     chain(b, [[-0.2, 0.18, 0.1], [-0.27, 0.2, 0.26]], 0.04, { color: AS });              // petite pince
     for (const k of [-1, 1]) spike(b, [-0.27 + k * 0.02, 0.2, 0.26], [-0.27 + k * 0.045, 0.2, 0.36], 0.02, 0.005, 3, { color: AC });
     const body = mesh(b, mat, r);
-    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.2, 0.17, sz * 0.07 - 0.03], [sx * 0.36, 0.28, sz * 0.14 - 0.03], [sx * 0.42, 0, sz * 0.18 - 0.03]], 0.036, { color: K, color2: AS }));
+    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.2, 0.17, sz * 0.07 - 0.03], [sx * 0.36, 0.28, sz * 0.14 - 0.03], [sx * 0.42, 0, sz * 0.18 - 0.03]], 0.036, { color: AS, color2: A }));
     const a = geo();
-    chain(a, [[0, 0, 0], [0.02, 0.2, 0.1], [-0.06, 0.12, 0.3]], 0.05, { color: AS, color2: A });
+    chain(a, [[0, 0, 0], [0.02, 0.2, 0.1], [-0.06, 0.12, 0.3]], 0.055, { color: AC, color2: A });
     spike(a, [-0.06, 0.12, 0.3], [-0.09, 0.08, 0.39], 0.035, 0.014, 4, { color: K });    // buse
     const arm = mesh(a, mat, body, 0.16, 0.22, 0.12);
     const sp = geo();
-    sp.sphere(0.04, 4, 2, { color: PAL.foudre, glow: 1, jitter: 0 });
-    for (const rz of [0, PI / 2, PI / 4, -PI / 4]) sp.box(rz % (PI / 2) ? 0.1 : 0.15, 0.014, 0.014, { rz, color: PAL.foudre, glow: 1, jitter: 0 });
+    sp.sphere(0.05, 4, 2, { color: PAL.foudre, glow: 1, jitter: 0 });
+    for (const rz of [0, PI / 2, PI / 4, -PI / 4]) sp.box(rz % (PI / 2) ? 0.13 : 0.2, 0.018, 0.018, { rz, color: PAL.foudre, glow: 1, jitter: 0 });
     const spark = mesh(sp, mat, arm, -0.1, 0.065, 0.42);
     return (w, t, f) => {
       const p = w * 10;
@@ -396,7 +397,7 @@ const ENEMIES = {
     c.box(0.05, 0.06, 0.1, { x: 0.1, y: 0.11, color: K });
     eye(c, 0.1, 0.115, 0.055, 0.03);
     const can = mesh(c, mat, body, 0, 0.4, -0.04); can.rotation.x = -0.6;
-    const L = (l, d) => { const a = d * PI / 180, x = cos(a), z = sin(a); chain(l, [[x * 0.24, 0.25, z * 0.24], [x * 0.4, 0.37, z * 0.4], [x * 0.47, 0, z * 0.47]], 0.04, { color: K, color2: AS }); };
+    const L = (l, d) => { const a = d * PI / 180, x = cos(a), z = sin(a); chain(l, [[x * 0.24, 0.25, z * 0.24], [x * 0.4, 0.37, z * 0.4], [x * 0.47, 0, z * 0.47]], 0.04, { color: AS, color2: A }); };
     const legs = legSets(r, mat, [[[30], [150], [270]], [[90], [210], [330]]], L);
     return (w, t, f) => {
       const p = w * 7;
@@ -425,7 +426,7 @@ const ENEMIES = {
       spike(a, [sx * 0.12, 0.1, 0.06], [sx * 0.16, 0.16, -0.06], 0.03, 0.004, 3, { color: AC });
       return mesh(a, mat, body, sx * 0.06, 0.7, 0.1);
     });
-    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.05, 0.36, sz * 0.06 - 0.1], [sx * 0.22, 0.5, sz * 0.2 - 0.1], [sx * 0.28, 0, sz * 0.26 - 0.1]], 0.028, { color: K, color2: AS }));
+    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.05, 0.36, sz * 0.06 - 0.1], [sx * 0.22, 0.5, sz * 0.2 - 0.1], [sx * 0.28, 0, sz * 0.26 - 0.1]], 0.028, { color: AS, color2: A }));
     return (w, t, f) => {
       const p = w * 12;
       legs.forEach((l, i) => step(l, p + i * PI, 0.05, 0.05));
@@ -446,33 +447,33 @@ const ENEMIES = {
     spike(b, [0.1, 2.3, -0.05], [0.2, 2.55, -0.12], 0.02, 0.005, 3, { color: K });
     mesh(b, mat, top);
     // profil de la cloche [y, rayon] sous le pivot
-    const P = [[-0.02, 0.12], [-0.12, 0.2], [-0.32, 0.37], [-0.75, 0.43], [-0.98, 0.53], [-1.12, 0.66], [-1.17, 0.64]];
+    const P = [[-0.02, 0.14], [-0.13, 0.24], [-0.35, 0.44], [-0.82, 0.52], [-1.08, 0.64], [-1.24, 0.8], [-1.29, 0.77]];
     const C = [0x2c2824, 0x322c26, 0x3c342a, 0x44392c, 0x584830, 0x7c653a, 0x4a3c28];
-    const rAt = (y) => { for (let i = 0; i < P.length - 1; i++) if (y >= P[i + 1][0]) { const k = (y - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * k; } return 0.64; };
+    const rAt = (y) => { for (let i = 0; i < P.length - 1; i++) if (y >= P[i + 1][0]) { const k = (y - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * k; } return 0.77; };
     const c = geo();
     for (let i = 0; i < P.length - 1; i++) c.add(new THREE.CylinderGeometry(P[i][1], P[i + 1][1], P[i][0] - P[i + 1][0], 8, 1, true), { y: (P[i][0] + P[i + 1][0]) / 2, ry: PI / 8, color: C[i], color2: C[i + 1], jitter: 0.1 });
-    c.cyl(0.12, 0.12, 0.03, 8, { y: -0.015, color: C[0] });
-    c.add(new THREE.CylinderGeometry(0.44, 0.455, 0.06, 8, 1, true), { y: -0.62, ry: PI / 8, color: 0x6a5634 });   // frette
-    c.add(new THREE.CircleGeometry(0.64, 8), { rx: PI / 2, ry: PI / 8, y: -1.12, color: 0x1a0806 });               // gueule sombre
-    c.add(new THREE.CircleGeometry(0.3, 6), { rx: PI / 2, y: -1.125, color: E, glow: 1 });                         // œil sous la cloche
+    c.cyl(0.14, 0.14, 0.03, 8, { y: -0.015, color: C[0] });
+    c.add(new THREE.CylinderGeometry(rAt(-0.65) + 0.014, rAt(-0.71) + 0.014, 0.06, 8, 1, true), { y: -0.68, ry: PI / 8, color: 0x6a5634 });   // frette
+    c.add(new THREE.CircleGeometry(0.78, 8), { rx: PI / 2, ry: PI / 8, y: -1.24, color: 0x1a0806 });               // gueule sombre
+    c.add(new THREE.CircleGeometry(0.36, 6), { rx: PI / 2, y: -1.245, color: E, glow: 1 });                         // œil sous la cloche
     // fissure lumineuse sur la face avant + brèche en forme d'œil
-    const F = [[0.07, -1.16], [-0.06, -0.98], [0.06, -0.84], [-0.04, -0.6], [0.05, -0.44], [0, -0.3]];
+    const F = [[0.08, -1.28], [-0.07, -1.08], [0.07, -0.92], [-0.05, -0.66], [0.06, -0.48], [0, -0.33]];
     const fp = ([x, y]) => [x, y, rAt(y) * 0.924 + 0.014];
-    for (let i = 0; i < F.length - 1; i++) seg(c, fp(F[i]), fp(F[i + 1]), 0.065 - i * 0.008, { color: E, glow: 1, jitter: 0 }, 0.02);
-    c.box(0.17, 0.17, 0.02, { x: 0.01, y: -0.72, z: rAt(-0.72) * 0.924 + 0.022, rz: PI / 4, color: E, glow: 1, jitter: 0 });
-    c.box(0.045, 0.12, 0.02, { x: 0.01, y: -0.72, z: rAt(-0.72) * 0.924 + 0.034, color: 0x1a0806, jitter: 0 });
+    for (let i = 0; i < F.length - 1; i++) seg(c, fp(F[i]), fp(F[i + 1]), 0.075 - i * 0.009, { color: E, glow: 1, jitter: 0 }, 0.02);
+    c.box(0.2, 0.2, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.024, rz: PI / 4, color: E, glow: 1, jitter: 0 });
+    c.box(0.05, 0.14, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.036, color: 0x1a0806, jitter: 0 });
     const bell = mesh(c, mat, top, 0, 2.0, 0);
     const k = geo();
-    seg(k, [0, 0, 0], [0, -0.82, 0], 0.035, { color: K });
-    k.sphere(0.13, 6, 4, { y: -0.9, color: AS, color2: K });
-    eye(k, 0, -0.95, 0.09, 0.08);
-    const clap = mesh(k, mat, bell, 0, -0.4, 0);
+    seg(k, [0, 0, 0], [0, -0.9, 0], 0.035, { color: K });
+    k.sphere(0.14, 6, 4, { y: -0.98, color: AS, color2: K });
+    eye(k, 0, -1.03, 0.1, 0.085);
+    const clap = mesh(k, mat, bell, 0, -0.45, 0);
     const legs = [0, 1, 2].map((i) => {
       const a = -PI / 2 + i * 2.094, x = cos(a), z = sin(a), l = geo();
       const p0 = [x * 0.22, 2.12, z * 0.22], p1 = [x * 0.8, 2.42, z * 0.8], p2 = [x * 1.06, 1.15, z * 1.06], p3 = [x * 0.92, 0.06, z * 0.92];
       seg(l, p0, p1, 0.11, { color: A, color2: AS });
       seg(l, p1, p2, 0.095, { color: AS, color2: A });
-      seg(l, p2, p3, 0.075, { color: K, color2: AS });
+      seg(l, p2, p3, 0.075, { color: AS, color2: A });
       l.box(0.17, 0.17, 0.17, { x: p1[0], y: p1[1], z: p1[2], ry: -a, color: AC });
       l.box(0.14, 0.14, 0.14, { x: p2[0], y: p2[1], z: p2[2], ry: -a, color: A });
       seg(l, [x * 0.86, 2.2, z * 0.86], [x * 1.0, 1.4, z * 1.0], 0.03, { color: AC });   // vérin
@@ -506,6 +507,7 @@ const ENEMIES = {
     b.box(0.8, 0.34, 0.3, { y: 1.2, z: -0.98, color: A, color2: AS });                   // talon
     b.box(0.56, 0.36, 0.3, { y: 0.92, z: 0.7, color: AS, color2: K });                   // tête
     eye(b, 0, 0.95, 0.84, 0.13);
+    eye(b, 0, 1.47, 0.7, 0.11);                                                          // œil frontal, visible d'en haut
     for (const sx of [-1, 1]) {
       eye(b, sx * 0.2, 0.86, 0.85, 0.045, { jitter: 0 });
       spike(b, [sx * 0.2, 0.78, 0.8], [sx * 0.09, 0.56, 1.04], 0.06, 0.01, 4, { color: AC });   // mandibules
@@ -529,7 +531,7 @@ const ENEMIES = {
     const L = (l, sx, z0, dz) => {
       const k = [sx * 0.84, 1.02, z0 + dz], f = [sx * 0.9, 0.08, z0 + dz * 1.6];
       seg(l, [sx * 0.3, 0.72, z0], k, 0.17, { color: A, color2: AS });
-      seg(l, k, f, 0.14, { color: K, color2: AS });
+      seg(l, k, f, 0.14, { color: AS, color2: A });
       l.box(0.22, 0.1, 0.3, { x: f[0], y: 0.05, z: f[2], color: K });
     };
     const legs = legSets(r, mat, [[[-1, 0.4, 0.12], [1, -0.1, 0], [-1, -0.6, -0.12]], [[1, 0.4, 0.12], [-1, -0.1, 0], [1, -0.6, -0.12]]], L);
@@ -607,10 +609,10 @@ function sapin(b, R, snow) {
 function rocher(b, R, snow) {
   const n = 2 + (R() * 2 | 0);
   for (let i = 0; i < n; i++) {
-    const r = i ? 0.1 + R() * 0.09 : 0.2 + R() * 0.1, a = R() * 6.28, d = i ? 0.17 + R() * 0.1 : 0;
-    const o = { x: cos(a) * d, y: r * 0.5, z: sin(a) * d, rx: (R() - 0.5) * 0.9, ry: R() * 6, rz: (R() - 0.5) * 0.9, sx: 1 + R() * 0.35, sy: 0.8 + R() * 0.3 };
-    ico(b, r, { ...o, color: PAL.roche, color2: 0x2e2e36, jitter: 0.12 });
-    if (snow) b.sphere(r * 0.8, 6, 3, { x: o.x, y: o.y + r * 0.62, z: o.z, sx: o.sx, sy: 0.4, ry: o.ry, color: PAL.neige, color2: 0x9ab0c8, jitter: 0.03 });
+    const r = i ? 0.09 + R() * 0.08 : 0.17 + R() * 0.08, a = R() * 6.28, d = i ? 0.15 + R() * 0.1 : 0;
+    const o = { x: cos(a) * d, y: r * 0.35, z: sin(a) * d, rx: (R() - 0.5) * 1.2, ry: R() * 6, rz: (R() - 0.5) * 1.2, sx: 1.1 + R() * 0.5, sy: 0.65 + R() * 0.3, sz: 0.85 + R() * 0.3 };
+    ico(b, r, { ...o, color: PAL.roche, color2: 0x2e2e36, jitter: 0.14 });
+    if (snow) b.sphere(r * 0.85, 6, 3, { x: o.x, y: o.y + r * 0.5, z: o.z, sx: o.sx, sy: 0.4, ry: o.ry, color: PAL.neige, color2: 0x9ab0c8, jitter: 0.03 });
   }
 }
 
@@ -692,15 +694,15 @@ const PROPS = {
   // carcasse rouillée de machine à moitié enterrée
   epave: (b, R) => {
     const p = geo();
-    p.sphere(0.3, 6, 4, { sy: 0.6, sz: 1.2, color: PAL.rouille, color2: AS, jitter: 0.15 });
+    p.sphere(0.3, 6, 4, { sy: 0.6, sz: 1.2, color: 0x6e3a20, color2: 0x2a2630, jitter: 0.18 });
     p.box(0.34, 0.05, 0.3, { y: 0.17, z: -0.05, rx: 0.2, color: AS, jitter: 0.12 });
     p.cyl(0.09, 0.09, 0.05, 6, { y: 0.05, z: 0.33, rx: PI / 2, color: K });
     p.sphere(0.055, 4, 2, { y: 0.05, z: 0.355, color: 0x3a1410 });                       // œil mort
     tilt(p, -0.25, (R() - 0.5) * 0.8, 0.35, 0, 0.06, 0);
     b.merge(p);
-    chain(b, [[-0.2, 0.05, -0.1], [-0.34, 0.44, -0.16], [-0.46, 0.3, 0]], 0.045, { color: PAL.rouille, color2: K });   // patte dressée
+    chain(b, [[-0.2, 0.05, -0.1], [-0.34, 0.44, -0.16], [-0.46, 0.3, 0]], 0.045, { color: 0x6e3a20, color2: K });   // patte dressée
     seg(b, [0.18, 0, 0.2], [0.3, 0.16, 0.3], 0.025, { color: K });
-    b.box(0.22, 0.02, 0.15, { x: 0.3, y: 0.03, z: -0.22, ry: 0.5, rz: 0.25, color: PAL.rouille, color2: AS });
+    b.box(0.22, 0.02, 0.15, { x: 0.3, y: 0.03, z: -0.22, ry: 0.5, rz: 0.25, color: 0x6e3a20, color2: AS });
   },
   roseaux: (b, R) => {
     const n = 6 + (R() * 3 | 0);
@@ -746,10 +748,10 @@ const PROPS = {
     }
   },
   debris: (b, R) => {
-    b.cyl(0.3, 0.34, 0.012, 7, { y: 0.012, color: 0x141016 });                           // sol calciné
+    b.cyl(0.22, 0.27, 0.012, 7, { y: 0.012, color: 0x1e1814 });                           // sol calciné
     for (let i = 0; i < 4; i++) {
       const a = i * 1.6 + R(), d = 0.06 + R() * 0.14;
-      b.box(0.2 + R() * 0.14, 0.025, 0.12 + R() * 0.1, { x: cos(a) * d, y: 0.07 + R() * 0.1, z: sin(a) * d, rx: (R() - 0.5) * 1.6, ry: R() * 3, rz: (R() - 0.5) * 1.6, color: i % 2 ? AS : PAL.rouille, color2: K, jitter: 0.15 });
+      b.box(0.2 + R() * 0.14, 0.025, 0.12 + R() * 0.1, { x: cos(a) * d, y: 0.07 + R() * 0.1, z: sin(a) * d, rx: (R() - 0.5) * 1.6, ry: R() * 3, rz: (R() - 0.5) * 1.6, color: i % 2 ? AS : 0x7a4022, color2: K, jitter: 0.15 });
     }
     chain(b, [[-0.1, 0, 0.1], [-0.05, 0.3, 0.02], [0.1, 0.37, -0.05]], 0.04, { color: K });
     for (let i = 0; i < 3; i++) b.box(0.04, 0.035, 0.04, { x: (R() - 0.5) * 0.36, y: 0.035, z: (R() - 0.5) * 0.36, color: PAL.braise, glow: 1, jitter: 0 });

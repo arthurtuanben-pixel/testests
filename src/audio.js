@@ -111,9 +111,9 @@ function envAD(g, t, a, hold, dur, vol) {
 }
 
 // Nettoyage à la fin de la source ; libère la voix sfx quand sa dernière source se tait.
-function track(src, nodes) {
+function track(src, nodes, end) {
   const v = CV;
-  if (v) { v.n++; v.srcs.push(src); }
+  if (v) { v.n++; v.srcs.push(src); if (end > v.end) v.end = end; }
   src.onended = () => {
     nodes.forEach(off);
     if (v && --v.n <= 0) freeVoice(v);
@@ -163,9 +163,10 @@ function T(dest, t, f, dur, vol, o = {}) {
   if (o.vib) lfo(osc.frequency, t, end, o.vib[0], o.vib[1], nodes);
   if (o.fm) {
     const m = ctx.createOscillator(), mg = gain(0), [r, idx, md = dur] = o.fm;
-    m.frequency.value = f * r;
-    mg.gain.setValueAtTime(idx * f * r, t);
-    mg.gain.exponentialRampToValueAtTime(idx * f * r * 0.01, t + md);
+    const mf = Math.min(f * r, ctx.sampleRate * 0.4);            // modulateur gardé sous Nyquist
+    m.frequency.value = mf;
+    mg.gain.setValueAtTime(idx * mf, t);
+    mg.gain.exponentialRampToValueAtTime(idx * mf * 0.01, t + md);
     m.connect(mg); mg.connect(osc.frequency); m.start(t); m.stop(end + 0.03);
     nodes.push(m, mg);
   }
@@ -173,7 +174,7 @@ function T(dest, t, f, dur, vol, o = {}) {
   envAD(g.gain, t, o.a ?? 0.005, o.hold || 0, dur, vol);
   g.connect(dest);
   osc.start(t); osc.stop(end + 0.03);
-  track(osc, nodes);
+  track(osc, nodes, end);
 }
 
 // Bruit filtré enveloppé. Le niveau est compensé selon la bande passante : vol ≈ crête, quel que soit le filtre.
@@ -188,14 +189,14 @@ function N(dest, t, dur, vol, o = {}) {
   envAD(g.gain, t, o.a ?? 0.004, o.hold || 0, dur, vol * k);
   g.connect(dest);
   src.start(t, Math.random() * 2.5); src.stop(t + dur + 0.03);
-  track(src, nodes);
+  track(src, nodes, t + dur);
 }
 
 // --- Instruments partagés par les sfx et la musique ---
 
 // Boîte à musique : chaque lame garde son propre désaccord (±17 cents), éclat métallique bref à l'attaque.
 function mbox(o, t, m, vol = 0.2, dur = 1.6, p = 1) {
-  const f = hz(m) * p * 2 ** ((m * 37 % 11 - 5) * 3.5 / 1200);
+  const f = hz(m) * p * 2 ** (((m * 37 % 11 - 5) * 3.5 + Math.sin(t * 0.83) * 5) / 1200);     // + pleurage lent du mécanisme
   T(o, t, f, dur, vol, { fm: [5.4, 0.9, 0.08] });
   T(o, t, f * 2.005, dur * 0.45, vol * 0.28);
 }
@@ -210,11 +211,13 @@ function kick(o, t, vol, f = 120) {                 // coup sourd
   N(o, t, 0.025, vol * 0.3, { lp: 1600 });
 }
 
+const hat = (o, t, vol) => N(o, t, 0.04, vol, { bp: 5200, q: 1.2 });                                        // tic métallique
+
 const ping = (o, t, f, dur, vol, r = 1.41) => T(o, t, f, dur, vol, { type: 'triangle', fm: [r, 2.2] });   // tintement FM
 
 function clank(o, t, f, dur, vol) {                 // ferraille : deux partiels FM inharmoniques + choc
   ping(o, t, f, dur, vol);
-  T(o, t, f * 2.76, dur * 0.6, vol * 0.4, { fm: [3.47, 1.2] });
+  T(o, t, Math.min(f * 2.76, 5200), dur * 0.6, vol * 0.4, { fm: [f < 900 ? 3.47 : 1.41, 1.2] });
   N(o, t, 0.02, vol * 0.5, { bp: f * 3, q: 1 });
 }
 
@@ -308,8 +311,8 @@ const SFX = {
   }],
   summon_creature: [0.25, 1, (o, t, p) => {         // souffle puis grognement bref
     N(o, t, 0.32, 0.35, { bp: 500, ff2: 1300, q: 1.5, a: 0.14 });
-    T(o, t + 0.12, 74 * p, 0.4, 0.5, { type: 'sawtooth', f2: 52 * p, lp: 650, q: 2, am: [27, 0.8], a: 0.05 });
-    T(o, t + 0.12, 111 * p, 0.35, 0.9, { type: 'sawtooth', f2: 80 * p, bp: 900, q: 3, am: [31, 0.9], a: 0.05 });
+    T(o, t + 0.12, 74 * p, 0.45, 0.5, { type: 'sawtooth', f2: 52 * p, lp: 650, q: 2, am: [27, 0.8], a: 0.05, hold: 0.1 });
+    T(o, t + 0.12, 111 * p, 0.4, 0.9, { type: 'sawtooth', f2: 80 * p, bp: 900, q: 3, am: [31, 0.9], a: 0.05, hold: 0.1 });
   }],
   ritual_cast: [0.5, 1, (o, t, p) => {              // chuintement qui monte + voix de verre
     N(o, t, 0.6, 0.3, { bp: 900, ff2: 5200, q: 6, a: 0.25 });
@@ -351,14 +354,14 @@ const SFX = {
     debris(o, t + 0.15, 5, 0.7, 0.12);
   }],
   flame: [0.1, 1, (o, t, p) => {
-    N(o, t, 0.36, 0.45, { bp: 500 * p, ff2: 1900 * p, q: 0.9, a: 0.08 });
-    N(o, t, 0.36, 0.25, { lp: 260, a: 0.1 });
+    N(o, t, 0.42, 0.45, { bp: 500 * p, ff2: 1900 * p, q: 0.9, a: 0.08, hold: 0.08 });
+    N(o, t, 0.4, 0.25, { lp: 260, a: 0.1, hold: 0.06 });
     N(o, t + 0.05, 0.25, 0.12, { hp: 4500, chop: [0.012, 0.1], a: 0.05 });
   }],
   zap: [0.1, 1, (o, t, p) => {                      // arc électrique : hauteur et amplitude qui sautent
-    T(o, t, 180 * p, 0.2, 1.4, { type: 'sawtooth', jit: [0.008, 2400], bp: 2200, q: 1.2, chop: [0.012, 0.15] });
-    N(o, t, 0.2, 0.6, { hp: 3500, chop: [0.009, 0] });
-    T(o, t, 55 * p, 0.2, 0.25, { type: 'square', lp: 400 });
+    T(o, t, 180 * p, 0.24, 1.2, { type: 'sawtooth', jit: [0.008, 2400], bp: 2200, q: 1.2, chop: [0.012, 0.15], hold: 0.1 });
+    N(o, t, 0.24, 0.5, { hp: 3500, chop: [0.009, 0], hold: 0.1 });
+    T(o, t, 55 * p, 0.22, 0.25, { type: 'square', lp: 400, hold: 0.08 });
   }],
   frost: [0.3, 1.4, (o, t, p) => {                    // cristal : partiels de verre décalés
     [2637, 3520, 4186, 5274].forEach((f, i) => T(o, t + i * 0.022, f * p, 0.34 - i * 0.04, 0.14, { fm: [1.5, 0.4] }));
@@ -381,13 +384,13 @@ const SFX = {
     N(o, t + 0.03, 1.0, 0.2, { lp: 1100, ff2: 250, a: 0.02 });
   }],
   bees: [0.05, 0.8, (o, t, p) => {
-    T(o, t, 205 * p, 0.26, 2, { type: 'sawtooth', vib: [23, 22], am: [105, 0.7], bp: 1300, q: 1.5, a: 0.03 });
-    T(o, t, 236 * p, 0.24, 1.6, { type: 'sawtooth', vib: [31, 26], am: [118, 0.7], bp: 1700, q: 2, a: 0.04 });
+    T(o, t, 205 * p, 0.3, 2, { type: 'sawtooth', vib: [23, 22], am: [105, 0.7], bp: 1300, q: 1.5, a: 0.03, hold: 0.12 });
+    T(o, t, 236 * p, 0.28, 1.6, { type: 'sawtooth', vib: [31, 26], am: [118, 0.7], bp: 1700, q: 2, a: 0.04, hold: 0.1 });
   }],
   rust: [0.1, 1.6, (o, t, p) => {                     // crissement
-    N(o, t, 0.34, 0.4, { bp: 2900 * p, ff2: 1900 * p, q: 14, am: [68, 0.9], a: 0.03 });
-    T(o, t, 3100 * p, 0.3, 0.06, { type: 'sawtooth', f2: 2350 * p, jit: [0.01, 90], am: [53, 1], a: 0.04 });
-    N(o, t, 0.34, 0.16, { bp: 900, q: 3, chop: [0.02, 0.2], a: 0.03 });
+    N(o, t, 0.38, 0.4, { bp: 2900 * p, ff2: 1900 * p, q: 14, am: [68, 0.9], a: 0.03, hold: 0.15 });
+    T(o, t, 3100 * p, 0.34, 0.06, { type: 'sawtooth', f2: 2350 * p, jit: [0.01, 90], am: [53, 1], a: 0.04, hold: 0.12 });
+    N(o, t, 0.38, 0.16, { bp: 900, q: 3, chop: [0.02, 0.2], a: 0.03, hold: 0.15 });
   }],
 
   // ---- Pièges ----
@@ -424,9 +427,9 @@ const SFX = {
     T(o, t, 147 * p, 0.5, 0.25, { vib: [9, 3] }); N(o, t, 0.02, 0.15, { bp: 1500, q: 1 });
   }],
   jam: [0, 1.3, (o, t, p) => {                        // parasite brouilleur
-    N(o, t, 0.32, 0.45, { bp: 1800, q: 2, chop: [0.02, 0, 0.5] });
-    T(o, t, 1040 * p, 0.32, 0.13, { type: 'square', jit: [0.03, 700], chop: [0.025, 0, 0.5], lp: 3000 });
-    T(o, t, 60, 0.32, 0.12, { type: 'sawtooth', lp: 500 });
+    N(o, t, 0.36, 0.45, { bp: 1800, q: 2, chop: [0.02, 0, 0.5], hold: 0.18 });
+    T(o, t, 1040 * p, 0.36, 0.13, { type: 'square', jit: [0.03, 700], chop: [0.025, 0, 0.5], lp: 3000, hold: 0.18 });
+    T(o, t, 60, 0.36, 0.12, { type: 'sawtooth', lp: 500, hold: 0.18 });
   }],
 
   // ---- Machines et cabane ----
@@ -447,8 +450,8 @@ const SFX = {
   }],
   flame_lost: [0.2, 1, (o, t, p) => { blowOut(o, t, p); }],
   heartbeat: [0, 1, (o, t, p) => {
-    T(o, t, 62 * p, 0.16, 0.7, { f2: 40, a: 0.008 }); T(o, t, 124 * p, 0.12, 0.2, { f2: 80 }); N(o, t, 0.05, 0.15, { lp: 220 });
-    T(o, t + 0.17, 54 * p, 0.2, 0.5, { f2: 36, a: 0.008 }); T(o, t + 0.17, 108 * p, 0.14, 0.14, { f2: 72 });
+    T(o, t, 62 * p, 0.16, 0.7, { f2: 40, a: 0.008 }); T(o, t, 124 * p, 0.12, 0.2, { f2: 80 }); N(o, t, 0.045, 0.14, { bp: 380, q: 2 });
+    T(o, t + 0.17, 54 * p, 0.2, 0.5, { f2: 36, a: 0.008 }); T(o, t + 0.17, 108 * p, 0.14, 0.14, { f2: 72 }); N(o, t + 0.17, 0.045, 0.09, { bp: 330, q: 2 });   // tocs médium : audibles sur téléphone
   }],
 
   // ---- Butin ----
@@ -554,7 +557,7 @@ function cirier(o, t, seed) {
 // Voix sfx : polyphonie limitée, vol de voix, nettoyage
 // ----------------------------------------------------------------------------
 function newVoice(vol, pan, rev) {
-  const out = gain(vol), v = { out, n: 0, srcs: [], nodes: [out] };
+  const out = gain(vol), v = { out, n: 0, end: 0, srcs: [], nodes: [out] };
   let tail = out;
   if (pan && ctx.createStereoPanner) {
     const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1);
@@ -573,9 +576,11 @@ function freeVoice(v) {
   if (i >= 0) voices.splice(i, 1);
 }
 
-// Coupe vite et proprement la voix la plus ancienne.
-function steal(v) {
+// Polyphonie pleine : coupe vite et proprement la voix la plus proche de sa fin (les longues, marquantes, survivent).
+function steal() {
   const t = ctx.currentTime;
+  let v = voices[0];
+  for (const w of voices) if (w.end < v.end) v = w;
   v.out.gain.setTargetAtTime(0, t, 0.008);
   for (const s of v.srcs) { try { s.stop(t + 0.05); } catch { /* déjà finie */ } }
   const i = voices.indexOf(v);
@@ -587,7 +592,7 @@ function play(key, gap, vol, pan, rev, delay, builder) {
   const when = ctx.currentTime + Math.max(0, delay) + 0.005, last = lastPlay[key];
   if (last !== undefined && Math.abs(when - last) < gap) return;
   lastPlay[key] = when;
-  while (voices.length >= MAX_VOICES) steal(voices[0]);
+  while (voices.length >= MAX_VOICES) steal();
   const v = newVoice(vol, pan, rev);
   CV = v;
   try { builder(v.out, when); } catch (e) { console.debug('[audio]', key, e); } finally { CV = null; }
@@ -637,7 +642,7 @@ const TRACKS = {
     step(P, i, t) { themeStep(P, i, t, m => m, i >= 48); },
   },
   ending: {
-    bpm: 72, div: 2, vol: 0.9,
+    bpm: 72, div: 2, vol: 1.15,
     start(P) { drone(P, 50, 0.06); drone(P, 57, 0.035, 'sine', 0, 0.09); drone(P, 66, 0.014, 'sine', 0, 0.17); },
     step(P, i, t) { themeStep(P, i, t, MAJ, false); },
   },
@@ -651,7 +656,7 @@ const TRACKS = {
     },
   },
   prep: {
-    bpm: 72, div: 2, vol: 1,
+    bpm: 72, div: 2, vol: 1.25,
     start(P) { drone(P, 38, 0.1); drone(P, 50, 0.04, 'sawtooth', 300, 0.13); drone(P, 63, 0.01, 'sine', 0, 0.31); },
     step(P, i, t) {                                    // pouls lent, tic-tac, quelques notes
       const k = i % 32;
@@ -663,30 +668,30 @@ const TRACKS = {
     },
   },
   wave: {
-    bpm: 116, div: 4, vol: 1,
-    start(P) { drone(P, 38, 0.06, 'sawtooth', 260, 0.1); drone(P, 50, 0.02, 'triangle'); },
+    bpm: 116, div: 4, vol: 1.2,
+    start(P) { drone(P, 38, 0.08, 'sawtooth', 260, 0.1); drone(P, 50, 0.025, 'triangle'); },
     step(P, i, t, x) {                                 // x = intensité : densité des percussions et de la basse
       const k = i % 16, bar = (i >> 4) % 4, r = [38, 38, 34, 33][bar], o = P.out;
       if (k === 0 || k === 8 || (x > 0.5 && k === 10) || (bar === 3 && k === 14)) kick(o, t, 0.5);
       if (k === 4 || k === 12) wood(o, t, 420, 0.2 + x * 0.1);
       if (x > 0.3 && (k === 7 || k === 15)) wood(o, t, 640, 0.1);
-      if (x > 0.7 || (x > 0.2 && k % 2 === 0)) N(o, t, 0.035, k % 4 === 2 ? 0.07 : 0.04, { hp: 6500 });
+      if (x > 0.7 || (x > 0.15 && k % 2 === 0)) hat(o, t, k % 4 === 2 ? 0.13 : 0.07);
       if (x > 0.55 && k === 12 && bar % 2) clank(o, t, 760, 0.25, 0.13);
       const bi = [0, 3, 6, 8, 11, 14].indexOf(k);
-      if (bi >= 0 && (x > 0.35 || bi % 3 === 0)) bass(o, t, r + (k === 6 ? 12 : k === 14 ? 7 : 0), 0.2, 0.2, 300 + x * 700);
+      if (bi >= 0 && (x > 0.35 || bi % 3 === 0 || k === 6)) bass(o, t, r + (k === 6 ? 12 : k === 14 ? 7 : 0), 0.22, 0.28, 320 + x * 700);
       // rappel du thème, en accéléré
       const lead = [x > 0.7 && { 0: 69, 2: 74, 3: 77, 4: 76, 8: 74, 12: 69 }, 0, x > 0.4 && { 0: 70, 2: 74, 3: 77, 4: 76 }, x > 0.4 && { 0: 73, 6: 69, 12: 64 }][bar];
       if (lead && lead[k]) mbox(o, t, lead[k], 0.1, 0.7);
     },
   },
   boss: {
-    bpm: 140, div: 4, vol: 1,
+    bpm: 140, div: 4, vol: 1.15,
     start(P) { drone(P, 38, 0.08, 'sawtooth', 320); drone(P, 44, 0.04, 'sawtooth', 300, 0.2); },
     step(P, i, t, x) {                                 // quatre temps lourds, ostinato ré – mi♭ – la♭
       const k = i % 16, bar = (i >> 4) % 4, o = P.out, O = [38, 38, 39, 38, 44, 38, 39, 36];
       if (k % 4 === 0 || k === 14 || (x > 0.5 && k === 3)) kick(o, t, 0.6, 100);
       if (k === 4 || k === 12) { clank(o, t, 300, 0.3, 0.2); N(o, t, 0.12, 0.16, { bp: 1800, q: 0.7 }); }
-      if (x > 0.3 || k % 2 === 0) N(o, t, 0.03, k % 2 ? 0.035 : 0.06, { hp: 6500 });
+      if (x > 0.3 || k % 2 === 0) hat(o, t, k % 2 ? 0.06 : 0.11);
       if (k % 2 === 0) bass(o, t, O[k / 2], 0.17, 0.24, 380 + x * 600);
       else if (x > 0.6) bass(o, t, O[(k - 1) / 2] + 12, 0.08, 0.1, 900);
       if ((k === 0 && bar % 2 === 0) || (k === 10 && bar === 3))
@@ -695,7 +700,7 @@ const TRACKS = {
     },
   },
   danger: {
-    bpm: 80, div: 2, vol: 1,
+    bpm: 80, div: 2, vol: 1.25,
     start(P) {                                         // bourdon qui bat + grappe aiguë ré – mi♭ – mi
       drone(P, 38, 0.1, 'sawtooth', 200); drone(P, 38, 0.08, 'sawtooth', 200, 0, 35); drone(P, 50, 0.02, 'triangle');
       drone(P, 86, 0.012, 'sine', 0, 0.23); drone(P, 87, 0.012, 'sine', 0, 0.31); drone(P, 88, 0.008, 'sine', 0, 0.41);
@@ -720,10 +725,10 @@ function switchTrack(t) {
   curTrack = wantTrack;
   const def = TRACKS[curTrack];
   if (!def) return;                                     // 'none'
-  const P = { def, out: gain(0), live: [], step: 0, t0: t + 0.08, killAt: 0 };
+  const P = { def, out: gain(0), live: [], step: 0, t0: t + 0.55, killAt: 0 };   // les notes entrent après le bourdon
   P.out.connect(duckG);
   def.start(P);
-  fade(P.out.gain, def.vol, had ? XFADE : 0.6);
+  fade(P.out.gain, def.vol, had ? XFADE : 0.5);
   players.push(P);
 }
 
@@ -734,13 +739,13 @@ function ambStart(t) {
   const out = gain(0), src = ctx.createBufferSource();
   src.buffer = noiseBuf; src.loop = true;
   const wLP = biquad('lowpass', 380, 0.4), wG = gain(0.3);          // vent sourd
-  const wBP = biquad('bandpass', 760, 7), wG2 = gain(0.02);         // sifflement dans les fentes
-  const cHP = biquad('highpass', 5200, 0.5), cG = gain(0.006);      // souffle de la flamme
+  const wBP = biquad('bandpass', 760, 7), wG2 = gain(0.03);         // sifflement dans les fentes
+  const cHP = biquad('highpass', 5200, 0.5), cG = gain(0.01);      // souffle de la flamme
   src.connect(wLP); wLP.connect(wG); wG.connect(out);
   src.connect(wBP); wBP.connect(wG2); wG2.connect(out);
   src.connect(cHP); cHP.connect(cG); cG.connect(out);
   out.connect(sfxBus); src.start();
-  amb = { out, src, wLP, wG, wBP, wG2, nodes: [src, wLP, wG, wBP, wG2, cHP, cG, out], gust: 0, creak: t + rnd(3, 8), pop: t + 0.5 };
+  amb = { out, src, wLP, wG, wBP, wG2, nodes: [src, wLP, wG, wBP, wG2, cHP, cG, out], gust: 0, creak: t + rnd(2.5, 6), pop: t + 0.5 };
   fade(out.gain, 1, 2.5);
 }
 
@@ -756,16 +761,16 @@ function ambTick(t) {
     amb.wG.gain.setTargetAtTime(0.12 + g * 0.45, t, 1.2);
     amb.wLP.frequency.setTargetAtTime(240 + g * 460, t, 1.4);
     amb.wBP.frequency.setTargetAtTime(600 + g * 500, t, 1.2);
-    amb.wG2.gain.setTargetAtTime(g > 0.6 ? 0.06 * g : 0.008, t, 1.5);
+    amb.wG2.gain.setTargetAtTime(g > 0.55 ? 0.6 * (g - 0.45) : 0.03, t, 1.5);
     amb.gust = t + rnd(2, 5);
   }
   if (t >= amb.creak) {
-    creak(amb.out, t + 0.05, rnd(0.25, 0.7), rnd(0.05, 0.11), rnd(0.7, 1.3));
-    if (Math.random() < 0.3) wood(amb.out, t + rnd(0.3, 0.8), rnd(150, 260), 0.07);      // petit coup dans la charpente
-    amb.creak = t + rnd(5, 16);
+    creak(amb.out, t + 0.05, rnd(0.25, 0.7), rnd(0.1, 0.22), rnd(0.7, 1.3));
+    if (Math.random() < 0.35) wood(amb.out, t + rnd(0.3, 0.8), rnd(150, 260), 0.12);     // petit coup dans la charpente
+    amb.creak = t + rnd(4, 12);
   }
   if (t >= amb.pop) {                                  // crépitement discret de la mèche
-    N(amb.out, t + 0.02, 0.012, rnd(0.008, 0.03), { hp: rnd(3000, 6000) });
+    N(amb.out, t + 0.02, 0.012, rnd(0.03, 0.1), { hp: rnd(3000, 6000) });
     amb.pop = t + 0.08 - Math.log(1 - Math.random()) * 0.7;
   }
 }
@@ -861,7 +866,7 @@ export const audio = {
   voice(seed) {
     if (!live()) return;
     const s = num(seed, 0);
-    try { play('#voice', 0.04, 0.9, 0, 0.12, 0, (o, t) => cirier(o, t, s)); } catch (e) { console.debug('[audio] voice', e); }
+    try { play('#voice', 0.04, 0.55, 0, 0.12, 0, (o, t) => cirier(o, t, s)); } catch (e) { console.debug('[audio] voice', e); }
   },
 
   /** Baisse la musique de amount (0..1) pendant ms, puis la laisse remonter. */

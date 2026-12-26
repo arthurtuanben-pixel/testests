@@ -1,0 +1,219 @@
+// La cabane entre deux veillées : choix de zone, deck, marché du Cirier, établi, secrets, réglages.
+import { CARDS, CARD_IDS, SHOP_PRICE, UPGRADE_PRICE, RARE_NAMES } from './data/cards.js';
+import { ZONES } from './data/zones.js';
+import { UPGRADES, SECRETS, SECRET_BY_ID, ENDING, deckSize, DECK_MIN, MAX_COPIES, pickLine } from './data/meta.js';
+import { cardHTML } from './ui.js';
+import { resetSave } from './save.js';
+
+const cost = (f, n) => `${f ? `${f} <i class="ico fer" style="display:inline-block;vertical-align:middle"></i>` : ''}${n ? ` ${n} <i class="ico noyau" style="display:inline-block;vertical-align:middle"></i>` : ''}` || 'gratuit';
+
+export class Hub {
+  constructor(game) { this.g = game; }
+  get save() { return this.g.save; }
+  get ui() { return this.g.ui; }
+
+  wallet() { const s = this.save; return `<div class="hud-g"><div class="pill"><i class="ico fer"></i>${s.ferraille}</div><div class="pill"><i class="ico noyau"></i>${s.noyaux}</div></div>`; }
+
+  secretsAvailable() { const s = this.save; return SECRETS.filter((x) => (s.secrets[x.id] || 0) < 2 && x.cond(s) && s.noyaux >= (x.price.noyaux || 0)).length; }
+  syncSecrets() {
+    const s = this.save;
+    for (const x of SECRETS) { const st = s.secrets[x.id] || 0; const v = st >= 2 ? 2 : x.cond(s) ? 1 : 0; this.g.cabin.setSecret(x.id, v); }
+    if ((s.secrets.masque || 0) >= 2) this.g.cabin.host.reveal(0);
+  }
+
+  open(special) {
+    const g = this.g, s = this.save;
+    g.state = 'hub';
+    g.setCam('large', false, 1.6);
+    g.audio.music('hub');
+    g.cabin.host.setMood('calme'); g.cabin.host.eyes(1); g.cabin.host.visible(true);
+    this.syncSecrets();
+    if (special === 'ending' && !s.ending) { this.ending(); return; }
+    const nSec = this.secretsAvailable();
+    const canBuy = UPGRADES.some((u) => { const l = s.upgrades[u.id] || 0; return l < u.cost.length && s.ferraille >= u.cost[l] && s.noyaux >= (u.noyaux[l] || 0); });
+    this.ui.screen(`<div class="hub">
+      <div class="top"><h2>La cabane</h2>${this.wallet()}</div>
+      <div class="menu">
+        <button class="btn or" data-a="zones">S'asseoir à la table<span class="sub">choisir où tombe la nuit</span></button>
+        <button class="btn" data-a="deck">Ton deck<span class="sub">${s.deck.length} cartes</span></button>
+        <button class="btn" data-a="shop">Le marché du Cirier<span class="sub">acheter, renforcer</span></button>
+        <button class="btn" data-a="etabli">L'établi${canBuy ? '<span class="badge">!</span>' : ''}<span class="sub">améliorer la cabane</span></button>
+        <button class="btn" data-a="secrets">Fouiller${nSec ? `<span class="badge">${nSec}</span>` : ''}<span class="sub">la cabane a de la mémoire</span></button>
+        <button class="btn" data-a="options">Réglages</button>
+      </div></div>`, {
+      zones: () => this.zones(), deck: () => this.deck(), shop: () => this.shop(), etabli: () => this.etabli(), secrets: () => this.secrets(), options: () => this.options(() => this.open()),
+    });
+    if (!this._greeted || Math.random() < 0.4) { this._greeted = true; setTimeout(() => { if (g.state === 'hub') g.bark('hub', true); }, 700); }
+  }
+  back() { this.ui.hush(); this.open(); }
+  panel(title, body, bind, { cam, wide } = {}) {
+    if (cam) this.g.setCam(cam, false, 1.8);
+    this.ui.screen(`<div class="panel ${wide ? 'wide' : ''}"><button class="btn petit back close" data-a="back">← Retour</button><h2>${title}</h2>${body}</div>`, { back: () => this.back(), ...bind }, 'dim');
+  }
+
+  // ------------------------------------------------------------------ zones
+  zones() {
+    const s = this.save;
+    const html = ZONES.map((z, i) => {
+      const zs = s.zones[z.id]; const open = !z.unlock || (s.zones[z.unlock] && s.zones[z.unlock].cleared);
+      return `<button class="zone ${open ? '' : 'locked'}" ${open ? `data-a="go" data-v="${z.id}"` : 'disabled'}>
+        <h4>${i + 1}. ${open ? z.name : '???'}</h4><p>${open ? z.sub : 'Fais tomber le maître de la zone précédente.'}</p>
+        <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}</p>
+        <p class="st">${zs ? (zs.cleared ? '★ Nettoyée' : 'Record : vague ' + zs.best) : open ? 'Jamais visitée' : ''}</p></button>`;
+    }).join('');
+    this.panel('Où tombe la nuit ?', `<p class="quote">« Choisis. Elles tombent partout, de toute façon. »</p><div class="zones">${html}</div>
+      <p>Plus tu restes, plus le sac vaut cher. Si la flamme meurt, le Cirier garde tout.</p>`, {
+      go: (id) => { if (s.deck.length < DECK_MIN) { this.ui.toast('Ton deck est trop mince : ' + DECK_MIN + ' cartes au moins.'); return; } this.ui.hush(); this.g.fade(1, 350).then(() => { this.g.startRun(id); this.g.fade(0, 700); }); },
+    }, { cam: 'table' });
+  }
+
+  // ------------------------------------------------------------------ deck
+  deck() {
+    const s = this.save; const max = deckSize(s);
+    const count = (id) => s.deck.filter((x) => x === id).length;
+    const owned = CARD_IDS.filter((id) => s.collection[id]).sort((a, b) => CARDS[a].type.localeCompare(CARDS[b].type) || CARDS[a].cost - CARDS[b].cost);
+    const missing = CARD_IDS.filter((id) => !s.collection[id] && CARDS[id].rare < 3).length;
+    const grid = owned.map((id) => `<div class="slot">${cardHTML(id, { level: s.collection[id] })}<div class="pm"><button class="btn petit" data-a="minus" data-v="${id}" ${count(id) ? '' : 'disabled'}>−</button><span class="n">${count(id)}/${MAX_COPIES}</span><button class="btn petit" data-a="plus" data-v="${id}" ${count(id) < MAX_COPIES && s.deck.length < max ? '' : 'disabled'}>+</button></div></div>`).join('');
+    const avg = s.deck.length ? (s.deck.reduce((a, id) => a + CARDS[id].cost, 0) / s.deck.length).toFixed(1).replace('.', ',') : '0';
+    this.panel('Ton deck', `<div class="deckbar"><span style="font-size:26px" class="${s.deck.length < DECK_MIN ? 'danger' : 'gold'}">${s.deck.length} / ${max} cartes</span><span style="font-size:20px">coût moyen ${avg} · ${owned.length} cartes connues${missing ? ', ' + missing + ' à trouver' : ''}</span></div>
+      <p>Jusqu'à ${MAX_COPIES} exemplaires de chaque carte. ${DECK_MIN} cartes au minimum. Un petit deck revient plus vite en main.</p><div class="grid">${grid}</div>`, {
+      plus: (id) => { if (s.deck.length < max && count(id) < MAX_COPIES) { s.deck.push(id); this.g.persist(); this.g.audio.sfx('card_place'); this.deck(); } },
+      minus: (id) => { const i = s.deck.indexOf(id); if (i >= 0) { s.deck.splice(i, 1); this.g.persist(); this.g.audio.sfx('card_draw'); this.deck(); } },
+    }, { cam: 'etagere', wide: true });
+  }
+
+  // ------------------------------------------------------------------ marché
+  rollShop() {
+    const s = this.save;
+    const pool = CARD_IDS.filter((id) => !s.collection[id] && CARDS[id].rare < 3);
+    const out = [];
+    while (out.length < 4 && pool.length) {
+      const i = Math.floor(Math.random() * pool.length); const id = pool[i];
+      if (CARDS[id].rare === 2 && Math.random() < 0.45 && pool.length > 4) continue;
+      out.push(id); pool.splice(i, 1);
+    }
+    s.shop = out; this.g.persist();
+  }
+  shop() {
+    const s = this.save;
+    if (!s.shop) this.rollShop();
+    const offers = s.shop.filter((id) => !s.collection[id]);
+    const buy = offers.map((id) => { const p = SHOP_PRICE[CARDS[id].rare]; return `<div class="slot">${cardHTML(id)}<button class="btn petit ${s.ferraille >= p ? 'or' : ''}" data-a="buy" data-v="${id}">${cost(p)}</button></div>`; }).join('');
+    const ups = CARD_IDS.filter((id) => s.collection[id] === 1 && CARDS[id].type !== 'rituel' || (s.collection[id] === 1 && CARDS[id].dmg)).map((id) => { const p = UPGRADE_PRICE[CARDS[id].rare]; return `<div class="slot">${cardHTML(id)}<button class="btn petit ${s.ferraille >= p ? 'or' : ''}" data-a="up" data-v="${id}">★ ${cost(p)}</button></div>`; }).join('');
+    this.panel('Le marché du Cirier', `<div class="deckbar"><span class="quote" style="margin:0">« ${pickLine('shop')} »</span>${this.wallet()}</div>
+      <h3>À vendre cette nuit</h3>${offers.length ? `<div class="grid">${buy}</div>` : '<p>Il n\'a plus rien à te vendre pour l\'instant. Reviens après une veillée.</p>'}
+      <p>L'étal change après chaque veillée. Les cartes trouvées à table sont gratuites… si tu repars vivant.</p>
+      <h3>Renforcer une carte (★ : +35 % de puissance)</h3><div class="grid">${ups || '<p>Rien à renforcer.</p>'}</div>`, {
+      buy: (id) => { const p = SHOP_PRICE[CARDS[id].rare]; if (s.ferraille < p) { this.no(); return; } s.ferraille -= p; s.collection[id] = 1; if (s.deck.length < deckSize(s)) s.deck.push(id); this.g.persist(); this.g.audio.sfx('upgrade'); this.g.cabin.host.gesture('donner'); this.ui.toast(CARDS[id].name + ' rejoint ta collection.'); this.shop(); },
+      up: (id) => { const p = UPGRADE_PRICE[CARDS[id].rare]; if (s.ferraille < p) { this.no(); return; } s.ferraille -= p; s.collection[id] = 2; this.g.persist(); this.g.audio.sfx('upgrade'); this.ui.toast(CARDS[id].name + ' ★ : renforcée.'); this.shop(); },
+    }, { cam: 'hote', wide: true });
+  }
+  no() { this.g.audio.sfx('ui_error'); this.ui.toast(pickLine('cantAfford')); this.g.cabin.host.setMood('amuse'); }
+
+  // ------------------------------------------------------------------ établi
+  etabli() {
+    const s = this.save;
+    const rows = UPGRADES.map((u) => {
+      const l = s.upgrades[u.id] || 0; const max = u.cost.length; const done = l >= max;
+      const ok = !done && s.ferraille >= u.cost[l] && s.noyaux >= (u.noyaux[l] || 0);
+      return `<div class="up"><div><h4>${u.name} <span class="pips">${'●'.repeat(l)}${'○'.repeat(max - l)}</span></h4><p>${u.text}</p></div>
+        <button class="btn petit ${ok ? 'or' : ''}" ${done ? 'disabled' : ''} data-a="buy" data-v="${u.id}">${done ? 'Au maximum' : cost(u.cost[l], u.noyaux[l])}</button></div>`;
+    }).join('');
+    this.panel('L\'établi', `<div class="deckbar"><span style="font-size:22px">Ce que tu bricoles ici reste pour toutes les veillées.</span>${this.wallet()}</div>${rows}
+      <p>Les <span class="cold">noyaux</span> tombent des machines d'élite et des maîtres de zone.</p>`, {
+      buy: (id) => { const u = UPGRADES.find((x) => x.id === id); const l = s.upgrades[id] || 0; if (s.ferraille < u.cost[l] || s.noyaux < (u.noyaux[l] || 0)) { this.no(); return; } s.ferraille -= u.cost[l]; s.noyaux -= u.noyaux[l] || 0; s.upgrades[id] = l + 1; this.g.persist(); this.g.audio.sfx('upgrade'); this.etabli(); },
+    }, { cam: 'etabli' });
+  }
+
+  // ------------------------------------------------------------------ secrets
+  secrets() {
+    const s = this.save;
+    const rows = SECRETS.map((x) => {
+      const st = s.secrets[x.id] || 0; const avail = x.cond(s); const pay = x.price.noyaux || 0;
+      const label = st >= 2 ? 'Revoir' : avail ? (pay ? 'Ouvrir · ' + cost(0, pay) : 'Regarder de près') : 'Rien à faire… encore';
+      return `<div class="secret"><div><h4 class="${st >= 2 ? 'gold' : avail ? '' : 'cold'}">${st >= 2 || avail ? x.name : '· · ·'}</h4><p>${st >= 2 ? 'Tu sais ce qu\'il y a là.' : x.hint}</p></div>
+        <button class="btn petit ${avail && st < 2 ? 'or' : ''}" ${avail || st >= 2 ? '' : 'disabled'} data-a="open" data-v="${x.id}">${label}</button></div>`;
+    }).join('');
+    const found = SECRETS.filter((x) => (s.secrets[x.id] || 0) >= 2).length;
+    this.panel('Fouiller la cabane', `<p class="quote">« Fouille. Je n'ai rien à cacher. Presque rien. »</p>${rows}<p>${found} secret${found > 1 ? 's' : ''} sur ${SECRETS.length}.</p>`, {
+      open: (id) => this.openSecret(id),
+    }, { cam: 'large' });
+  }
+  openSecret(id) {
+    const s = this.save; const x = SECRET_BY_ID[id]; const st = s.secrets[id] || 0; const g = this.g;
+    const firstTime = st < 2;
+    if (firstTime) {
+      if (!x.cond(s)) return;
+      if (s.noyaux < (x.price.noyaux || 0)) { this.ui.toast('Il te faut ' + x.price.noyaux + ' noyaux.'); g.audio.sfx('ui_error'); return; }
+      s.noyaux -= x.price.noyaux || 0;
+      s.secrets[id] = 2;
+      if (x.reward.card) { s.collection[x.reward.card] = s.collection[x.reward.card] || 1; }
+      if (x.reward.ferraille) s.ferraille += x.reward.ferraille;
+      if (x.reward.noyaux) s.noyaux += x.reward.noyaux;
+      g.persist();
+    }
+    g.setCam(x.spot, false, 1.4);
+    g.cabin.setSecret(id, 2);
+    g.audio.sfx(id === 'radio' ? 'radio_static' : id === 'trappe' ? 'door_creak' : 'secret');
+    if (id === 'masque') { g.setCam('hote', false, 1.2); g.cabin.host.reveal(1); g.cabin.host.setMood('grave'); }
+    const rw = x.reward;
+    setTimeout(() => {
+      this.ui.screen(`<div class="panel" style="margin-top:auto"><h2>${x.name}</h2><div class="lore">${x.lore}</div>
+        ${firstTime ? `<h3>Tu trouves</h3><div class="cards-row">${rw.card ? cardHTML(rw.card) : ''}</div><p class="gold" style="text-align:center">${rw.card ? CARDS[rw.card].name + ' rejoint ta collection (' + RARE_NAMES[CARDS[rw.card].rare].toLowerCase() + ').' : ''}${rw.ferraille ? ' +' + rw.ferraille + ' de ferraille.' : ''}${rw.noyaux ? ' +' + rw.noyaux + ' noyau.' : ''}</p>` : ''}
+        <div class="row"><button class="btn or" data-a="ok">Refermer</button></div></div>`, { ok: () => { if (id === 'masque') g.cabin.host.reveal(0); this.secrets(); } }, '');
+      if (firstTime) g.audio.sfx('reward');
+    }, 1100);
+    this.ui.closeScreen();
+  }
+
+  // ------------------------------------------------------------------ fin
+  async ending() {
+    const g = this.g, s = this.save;
+    s.ending = true; g.persist();
+    this.ui.closeScreen();
+    g.audio.music('ending');
+    g.setCam('hote', false, 0.8);
+    g.cabin.host.setMood('grave'); g.cabin.host.reveal(1);
+    await new Promise((r) => setTimeout(r, 1500));
+    await this.ui.say(ENDING.slice(0, 4), { block: true, who: false });
+    g.cabin.host.eyes(0);
+    g.setCam('porte', false, 0.6);
+    await this.ui.say(ENDING.slice(4), { block: true, who: false });
+    g.cabin.host.visible(false);
+    this.ui.screen(`<div class="panel"><h2>Fin de la veillée</h2><p class="quote">Tu tiens la maquette, maintenant.</p>
+      <p>${s.stats.runs} veillées · ${s.stats.extracted} retours vivants · ${s.stats.kills} machines détruites · ${s.stats.totalFerraille} de ferraille rapportée.</p>
+      <p>Le Cratère reste ouvert : les machines, elles, ne savent pas que c'est fini. La cabane garde encore ${SECRETS.filter((x) => (s.secrets[x.id] || 0) < 2).length} secret(s).</p>
+      <div class="row"><button class="btn or" data-a="ok">Rester à la table</button></div></div>`, { ok: () => { g.cabin.host.visible(true); g.cabin.host.reveal(0); g.cabin.host.eyes(1); this.open(); } }, 'dim');
+  }
+
+  // ------------------------------------------------------------------ réglages
+  options(onBack, inRun = false) {
+    const g = this.g, o = this.save.options;
+    const sl = (k, label, min = 0, max = 1, step = 0.05) => `<div class="opt"><label for="o-${k}">${label}</label><input id="o-${k}" type="range" min="${min}" max="${max}" step="${step}" value="${o[k]}" data-in="set" data-k="${k}"></div>`;
+    const seg = (k, label, vals) => `<div class="opt"><span>${label}</span><div class="seg">${vals.map(([v, n]) => `<button class="${String(o[k]) === String(v) ? 'on' : ''}" data-a="seg" data-v="${k}:${v}">${n}</button>`).join('')}</div></div>`;
+    const html = `<div class="panel"><button class="btn petit back close" data-a="back">← Retour</button><h2>Réglages</h2>
+      <h3>Son</h3>${sl('master', 'Volume général')}${sl('music', 'Musique')}${sl('sfx', 'Bruitages')}
+      <h3>Image</h3>${sl('crt', 'Effet de vieux téléviseur')}${sl('dither', 'Tramage des couleurs')}
+      ${seg('res', 'Finesse de l\'image', [[220, 'Brute'], [300, 'PSX'], [400, 'Fine'], [540, 'Nette']])}
+      ${sl('shake', 'Secousses de l\'écran', 0, 1.5, 0.1)}
+      <h3>Jeu</h3>${seg('speed', 'Vitesse des vagues', [[1, 'Normale'], [2, 'Double']])}
+      <div class="opt"><span>Plein écran</span><button class="btn petit" data-a="fs">Basculer</button></div>
+      ${inRun ? '' : '<div class="opt"><span>Effacer la sauvegarde</span><button class="btn petit rouge" data-a="reset">Tout oublier</button></div>'}
+      <p>Clavier : 1–8 choisir une carte · Espace sonner la cloche · F vitesse · P piocher · Échap pause.</p></div>`;
+    const bind = {
+      back: () => { g.persist(); onBack(); },
+      set: (v, el) => { o[el.dataset.k] = Number(v); g.applyOptions(); if (el.dataset.k === 'sfx') g.audio.sfx('loot'); },
+      seg: (v) => { const [k, val] = v.split(':'); o[k] = Number(val); if (k === 'speed') g.speed = o[k]; g.applyOptions(); g.persist(); this.options(onBack, inRun); },
+      fs: () => { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else if (d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(() => {}); },
+      reset: (v, b) => { if (b.dataset.sure) { g.save = resetSave(); g.persist(); g.applyOptions(); this.ui.toast('Tout est oublié.'); g.title(); } else { b.dataset.sure = '1'; b.textContent = 'Sûr ? Touche encore'; } },
+    };
+    if (inRun) this.ui.modal(html, bind); else this.ui.screen(html, bind, 'dim');
+  }
+  credits(onBack) {
+    this.ui.screen(`<div class="panel"><button class="btn petit back close" data-a="back">← Retour</button><h2>Crédits</h2>
+      <p>Cire &amp; Ferraille — un jeu fabriqué en une nuit.</p>
+      <p>Moteur : three.js (MIT). Polices : Jersey 10, VT323, Jacquard 12 (SIL Open Font License).</p>
+      <p>Modèles, textures, sons et musique : entièrement procéduraux, générés par le code du jeu.</p>
+      <p>Fond de l'écran-titre : fabriqué avec le labo « Fonds d'accueil ».</p><p>Détails dans CREDITS.md.</p></div>`, { back: onBack }, 'dim');
+  }
+}

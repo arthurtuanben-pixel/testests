@@ -278,7 +278,7 @@ export class View {
       case 'death': {
         const e = ev.e; const v = this.enemies.get(e.uid);
         const y = this._ey(e);
-        if (v) { this.enemies.delete(e.uid); v.bar.visible = false; if (v.g.userData.shield) v.g.userData.shield.visible = false; for (const m of v.mats) m.uniforms.uDissolveColor.value.set(0xff8a2a); this.dying.push({ g: v.g, mats: v.mats, t: 0, dur: e.def.boss ? 1.6 : 0.5 }); }
+        if (v) { this.enemies.delete(e.uid); v.bar.visible = false; if (v.g.userData.shield) v.g.userData.shield.visible = false; if (v.g.userData.shadow) v.g.userData.shadow.visible = false; for (const m of v.mats) m.uniforms.uDissolveColor.value.set(0xff8a2a); this.dying.push({ g: v.g, mats: v.mats, t: 0, dur: e.def.boss ? 1.6 : 0.5 }); }
         const big = e.def.boss || e.def.size >= 0.5;
         P.burst(e.x, y, e.z, e.def.boss ? 60 : big ? 18 : 9, e.def.boss ? 4 : 2.2, 0.7, 0.07, 0xffc23a, 5);
         P.burst(e.x, y, e.z, big ? 8 : 3, 1.5, 0.5, 0.06, 0x9fe8ff, 3);
@@ -400,7 +400,7 @@ export class View {
       if (st.stun > 0 && !frozen && Math.random() < dt * 6) P.emit(e.x + (Math.random() - 0.5) * 0.3, this._ey(e) + 0.3, e.z, 0, 0.3, 0, 0.3, 0.05, 0xfff1b0, 0);
       const s = v.st || (v.st = {});
       s.moving = !e.blockedBy && st.stun <= 0 && active; s.fire = e.fire; s.stun = st.stun > 0 ? 1 : 0; s.hp = e.hp / e.maxHp; s.speed = e.def.speed;
-      if (g.userData.anim) { try { g.userData.anim(st.stun > 0 ? v.freezeT ?? t : (v.freezeT = t), s, dt); } catch (err) { g.userData.anim = null; } }
+      if (g.userData.anim) { try { g.userData.anim(t, s, dt); } catch (err) { console.warn('anim', e.id, err); g.userData.anim = null; } }
       if (g.userData.shield) g.userData.shield.visible = e.def.special === 'archange' ? e.shieldOn : true;
       if (g.userData.plates) g.userData.plates.forEach((pl, i) => { pl.visible = i < e.plates; });
       const f = Math.max(0, e.hp / e.maxHp);

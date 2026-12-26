@@ -59,7 +59,7 @@ const thumbs = new Map();
 let tRT = null, tScene = null, tCam = null;
 export function makeThumbs(renderer, list) {
   // list : [{key, group, zoom?}]
-  const S = 56;
+  const S = 64;
   if (!tRT) {
     tRT = new THREE.WebGLRenderTarget(S, S, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     tScene = new THREE.Scene();
@@ -67,9 +67,9 @@ export function makeThumbs(renderer, list) {
   }
   // sauvegarde l'ambiance, pose un éclairage de studio chaud
   const save = { amb: G.uAmbient.value.clone(), fogN: G.uFogNear.value, fogF: G.uFogFar.value, res: G.uRes.value.clone(), lp: G.uLightPos.value.map((v) => v.clone()), lc: G.uLightCol.value.map((v) => v.clone()), lr: [...G.uLightRange.value] };
-  G.uAmbient.value.setRGB(0.42, 0.38, 0.4); G.uFogNear.value = 100; G.uFogFar.value = 200; G.uRes.value.set(S, S);
+  G.uAmbient.value.setRGB(0.78, 0.72, 0.7); G.uFogNear.value = 100; G.uFogFar.value = 200; G.uRes.value.set(S, S);
   for (let i = 0; i < G.uLightCol.value.length; i++) G.uLightCol.value[i].setRGB(0, 0, 0);
-  setLight(0, 2, 3, 3, 0xffc890, 1.5, 14); setLight(1, -3, 1.5, -1, 0x5070b0, 0.7, 12);
+  setLight(0, 2, 3, 3, 0xffd8a8, 2.1, 14); setLight(1, -3, 1.5, -1, 0x6080c0, 1.0, 12);
   const buf = new Uint8Array(S * S * 4);
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const ctx = cv.getContext('2d');
   const img = ctx.createImageData(S, S);

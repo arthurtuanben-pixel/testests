@@ -1,0 +1,666 @@
+// Cire & Ferraille — point d'entrée : démarrage, boucle, caméra, déroulé d'une veillée.
+import { THREE, PSXRenderer, G, setLight, setDefaultMap } from './psx.js';
+import { TEX } from './textures.js';
+import { loadModels, makeAllThumbs, thumb } from './models.js';
+import { Sim } from './sim.js';
+import { Board, BOARD_Y } from './board.js';
+import { View } from './view.js';
+import { UI, cardHTML } from './ui.js';
+import { CARDS } from './data/cards.js';
+import { ENEMIES } from './data/enemies.js';
+import { ZONES, ZONE_BY_ID, waveSummary, cellX, cellZ } from './data/zones.js';
+import { loadSave, writeSave } from './save.js';
+import { metaFromSave, LINES, pickLine } from './data/meta.js';
+import { Hub } from './hub.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const fr = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+// audio de secours si le module manque
+const NOAUDIO = { init() {}, resume() {}, sfx() {}, music() {}, setVolumes() {}, setIntensity() {}, ambience() {}, voice() {}, duck() {}, suspend() {}, ready: false };
+
+function fallbackCabin() {
+  // table nue + bougie : le jeu reste jouable même sans le décor complet
+  const group = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(13, 0.6, 16, 13, 1, 16), new THREE.MeshBasicMaterial({ color: 0x2a1d15 }));
+  m.position.y = -0.3; group.add(m);
+  const pos = new THREE.Vector3(-5.3, 2.6, 1.2);
+  let lit = true, level = 1;
+  const noop = () => {};
+  return {
+    group, hotspots: {},
+    update(t) { setLight(0, pos.x, pos.y, pos.z, 0xffa850, lit ? (1.5 + Math.sin(t * 11) * 0.12) * (0.55 + 0.45 * level) : 0, 26); },
+    candle: { position: pos, setLevel(x) { level = x; }, setLit(b) { lit = b; }, flare: noop },
+    host: { group: new THREE.Group(), headPos: new THREE.Vector3(0, 6.3, -8.2), lookAt: noop, setMood: noop, talk: noop, gesture: noop, eyes: noop, reveal: noop, visible: noop },
+    shake: noop, flashWindow: noop, setSecret: noop,
+  };
+}
+
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('gl');
+    this.save = loadSave();
+    this.audio = NOAUDIO;
+    this.state = 'boot';
+    this.run = null;
+    this.t = 0; this.last = 0;
+    this.shakeAmt = 0;
+    this.speed = 1; this.paused = false;
+    this.barkT = 0;
+    this.pd = null;
+    this.cam = { pos: new THREE.Vector3(9, 9, 17), tgt: new THREE.Vector3(0, 3, -3), fov: 55, gpos: new THREE.Vector3(9, 9, 17), gtgt: new THREE.Vector3(0, 3, -3), gfov: 55, k: 2.2, name: 'large' };
+    this.ptr = { x: 0, y: 0 };
+  }
+
+  // ------------------------------------------------------------------ démarrage
+  async boot() {
+    this.psx = new PSXRenderer(this.canvas);
+    setDefaultMap(TEX.grain());
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.4, 160);
+    this.fitCam = new THREE.PerspectiveCamera(50, 1, 0.4, 160);
+    const [aud, cab] = await Promise.all([
+      import('./audio.js').catch((e) => { console.warn('audio absent', e.message); return null; }),
+      import('./cabin.js').catch((e) => { console.warn('cabane absente', e.message); return null; }),
+      loadModels(),
+    ]);
+    if (aud && aud.audio) this.audio = aud.audio;
+    try { this.cabin = cab ? cab.createCabin() : fallbackCabin(); if (cab && cab.applyCabinAtmosphere) cab.applyCabinAtmosphere(); } catch (e) { console.error('cabane en erreur', e); this.cabin = fallbackCabin(); }
+    if (!cab || !cab.applyCabinAtmosphere) { G.uAmbient.value.setRGB(0.07, 0.06, 0.09); G.uFogColor.value.set(0x040307); G.uFogNear.value = 22; G.uFogFar.value = 60; }
+    this.baseAmbient = G.uAmbient.value.clone();
+    this.scene.add(this.cabin.group);
+    this.ui = new UI({
+      audio: this.audio,
+      onAct: (a) => this.onAct(a),
+      onCardTap: (i) => this.selectCard(i === this.ui.sel ? -1 : i),
+      onCardHover: (i) => this.hoverCard(i),
+      onDragStart: (i) => this.selectCard(i, true),
+      onDragMove: (i, x, y) => this.boardHover(x, y),
+      onDrop: (i, x, y, cancel) => this.dropCard(i, x, y, cancel),
+      onTalk: (on) => this.cabin.host.talk(on),
+    });
+    this.hub = new Hub(this);
+    this.applyOptions();
+    this.resize();
+    makeAllThumbs(this.psx.renderer);
+    addEventListener('resize', () => this.resize());
+    addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.audio.suspend && this.audio.suspend(); } else { this.audio.resume && this.audio.resume(); this.last = performance.now(); } });
+    const c = this.canvas;
+    c.addEventListener('pointerdown', (e) => { this.pd = { x: e.clientX, y: e.clientY }; this.firstGesture(); });
+    c.addEventListener('pointermove', (e) => { this.ptr.x = (e.clientX / innerWidth) * 2 - 1; this.ptr.y = (e.clientY / innerHeight) * 2 - 1; if (this.run && e.pointerType !== 'touch') this.boardHover(e.clientX, e.clientY); });
+    c.addEventListener('pointerup', (e) => { const p = this.pd; this.pd = null; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14) this.boardTap(e.clientX, e.clientY); });
+    c.addEventListener('pointerleave', () => { if (this.run) this.run.board.hover(null); });
+    document.addEventListener('pointerdown', () => this.firstGesture(), { once: false, capture: true });
+    addEventListener('keydown', (e) => this.onKey(e));
+    this.cabin.candle.setLit(true, true); this.cabin.host.eyes(1);
+    requestAnimationFrame((n) => { this.last = n; this.loop(n); });
+    document.getElementById('boot').classList.add('out');
+    setTimeout(() => document.getElementById('boot').remove(), 900);
+    this.title();
+    window.__game = this; // pour les tests et la console
+  }
+  firstGesture() {
+    if (this._gest) return; this._gest = true;
+    this.audio.init(); this.audio.resume();
+    this.applyOptions();
+    this.audio.ambience(true);
+    if (this.state === 'title') this.audio.music('title'); else if (this.state === 'hub') this.audio.music('hub');
+  }
+  applyOptions() {
+    const o = this.save.options;
+    this.psx.setQuality({ resH: o.res, crt: o.crt, dither: o.dither });
+    document.documentElement.style.setProperty('--crt', String(o.crt));
+    this.audio.setVolumes({ master: o.master, music: o.music, sfx: o.sfx });
+    if (this.run) this.run.view.setQuality(this.psx.lowH, this.camera.fov);
+  }
+  persist() { writeSave(this.save); }
+
+  resize() {
+    const w = innerWidth, hh = innerHeight;
+    this.psx.resize(w, hh);
+    this.camera.aspect = w / hh; this.camera.updateProjectionMatrix();
+    this.portrait = w / hh < 0.85;
+    if (this.cam.name) this.setCam(this.cam.name, true);
+    if (this.ui) this.ui.relayout();
+    if (this.run) this.run.view.setQuality(this.psx.lowH, this.camera.fov);
+  }
+
+  // ------------------------------------------------------------------ caméra
+  camPreset(name) {
+    const a = this.camera.aspect;
+    if (name === 'jeu') return this.fitBoard();
+    if (name === 'hote') return a < 0.85 ? { pos: [0, 8.2, 13], tgt: [0, 5.2, -8], fov: 58 } : { pos: [0, 7.2, 9.5], tgt: [0, 5.6, -8], fov: 50 };
+    if (name === 'large') return a < 0.85 ? { pos: [4, 12, 24], tgt: [0, 3.5, -4], fov: 62 } : { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
+    const hs = this.cabin.hotspots && this.cabin.hotspots[name];
+    if (hs) return { pos: hs.cam.toArray(), tgt: hs.target.toArray(), fov: a < 0.85 ? 62 : 50 };
+    return { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
+  }
+  setCam(name, instant = false, k = 2.2) {
+    const p = this.camPreset(name); const c = this.cam;
+    c.name = name; c.k = k;
+    c.gpos.fromArray(p.pos); c.gtgt.fromArray(p.tgt); c.gfov = p.fov;
+    if (instant) { c.pos.copy(c.gpos); c.tgt.copy(c.gtgt); c.fov = c.gfov; }
+  }
+  /** Cadre la maquette dans la zone libre de l'écran, quel que soit le format. */
+  fitBoard() {
+    const a = this.camera.aspect; const H = innerHeight, W = innerWidth;
+    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 10.5, 11.5], tgt: [0, 0, -0.8], fov: 48 };
+    const cs = getComputedStyle(document.documentElement);
+    const ch = parseFloat(cs.getPropertyValue('--ch')) || 134;
+    const topPx = a < 0.85 ? 96 : 50, botPx = ch + (a < 0.85 ? 40 : 14);
+    const nT = 1 - (2 * topPx) / H, nB = -1 + (2 * botPx) / H, nL = -0.97, nR = 0.97;
+    const cam = this.fitCam; cam.aspect = a; cam.fov = base.fov; cam.updateProjectionMatrix();
+    const tgt = new THREE.Vector3().fromArray(base.tgt); const dir = new THREE.Vector3().fromArray(base.pos).sub(tgt); const dist = dir.length(); dir.normalize();
+    const pts = [];
+    for (const x of [-3.85, 3.85]) for (const z of [-4.85, 4.85]) pts.push(new THREE.Vector3(x, 0.1, z));
+    for (const x of [-3.5, 3.5]) { pts.push(new THREE.Vector3(x, 1.5, -4.5)); pts.push(new THREE.Vector3(x, 1.0, 4.6)); }
+    const v = new THREE.Vector3();
+    const box = (m, dz) => {
+      cam.position.copy(tgt).addScaledVector(dir, dist * m); cam.position.z += dz;
+      cam.lookAt(tgt.x, tgt.y, tgt.z + dz); cam.updateMatrixWorld(true);
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const p of pts) { v.copy(p).project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      return { w: x1 - x0, h: y1 - y0, cy: (y0 + y1) / 2 };
+    };
+    let m = 1, dz = 0;
+    for (let i = 0; i < 16; i++) {
+      let b = box(m, dz);
+      const s = Math.max(b.w / (nR - nL), b.h / (nT - nB));
+      m = Math.min(2.6, Math.max(0.5, m * Math.pow(s, 0.85)));
+      b = box(m, dz);
+      const b2 = box(m, dz + 0.2); const d = (b2.cy - b.cy) / 0.2;
+      if (Math.abs(d) > 1e-4) dz = Math.max(-6, Math.min(6, dz - ((b.cy - (nT + nB) / 2) / d) * 0.8));
+    }
+    box(m, dz);
+    return { pos: cam.position.toArray(), tgt: [tgt.x, tgt.y, tgt.z + dz], fov: base.fov };
+  }
+  project(v3) { const v = v3.clone().project(this.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; }
+  shake(s) { const k = this.save.options.shake; this.shakeAmt = Math.min(1.2, Math.max(this.shakeAmt, s * k)); if (s > 0.3) this.cabin.shake(Math.min(1, s * k)); }
+  fade(to, ms = 600) {
+    const u = this.psx.postUniforms.uFade; const from = u.value; const t0 = performance.now();
+    return new Promise((res) => { const step = () => { const f = Math.min(1, (performance.now() - t0) / ms); u.value = from + (to - from) * f; if (f < 1) requestAnimationFrame(step); else res(); }; step(); });
+  }
+
+  // ------------------------------------------------------------------ boucle
+  loop(now) {
+    requestAnimationFrame((n) => this.loop(n));
+    let dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    if (dt <= 0) return;
+    this.t += dt; G.uTime.value = this.t;
+    const run = this.run;
+    if (run) {
+      const sim = run.sim;
+      const steps = this.paused || this.ui.modalOpen ? 0 : (sim.phase === 'vague' ? this.speed : 1);
+      for (let i = 0; i < steps; i++) sim.update(dt);
+      run.view.update(dt * Math.max(1, steps));
+      run.board.update(this.t, dt);
+      this.syncRun(dt);
+    }
+    this.cabin.update(this.t, dt);
+    // caméra
+    const c = this.cam; const k = Math.min(1, dt * c.k);
+    c.pos.lerp(c.gpos, k); c.tgt.lerp(c.gtgt, k); c.fov += (c.gfov - c.fov) * k;
+    this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.2);
+    const sh = this.shakeAmt * this.shakeAmt;
+    const cam = this.camera;
+    cam.position.copy(c.pos);
+    cam.position.x += Math.sin(this.t * 0.5) * 0.05 + this.ptr.x * 0.12 + (Math.random() - 0.5) * sh * 0.5;
+    cam.position.y += Math.sin(this.t * 0.37) * 0.04 + (Math.random() - 0.5) * sh * 0.5;
+    if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+    cam.lookAt(c.tgt.x + this.ptr.x * 0.25, c.tgt.y - this.ptr.y * 0.15, c.tgt.z);
+    this.psx.postUniforms.uShake.value = sh;
+    // le Cirier suit le curseur du regard, ou la maquette
+    if (run && run.look) this.cabin.host.lookAt(run.look.x, run.look.y, run.look.z); else this.cabin.host.lookAt(c.pos.x + this.ptr.x * 4, c.pos.y - 1, c.pos.z);
+    this.psx.render(this.scene, cam);
+    this.frames = (this.frames || 0) + 1;
+  }
+
+  // ------------------------------------------------------------------ titre
+  title() {
+    this.state = 'title';
+    this.setCam('large', true);
+    this.cabin.host.setMood('calme');
+    const has = this.save.tutorial > 0;
+    this.ui.screen(`<div class="title">
+      <h1>Cire <span>&amp;</span><br>Ferraille</h1>
+      <p class="tag">Une cabane. Une bougie. Un hôte. Et dehors, des machines qui tombent du ciel.</p>
+      <div class="menu">
+        <button class="btn or" data-a="play">${has ? 'Reprendre la veillée' : 'Commencer la veillée'}</button>
+        <button class="btn" data-a="options">Réglages</button>
+        ${has ? '<button class="btn petit" data-a="credits">Crédits</button>' : ''}
+      </div>
+      <div class="foot">Tower defense · cartes · extraction — joue au casque, dans le noir.</div>
+    </div>`, {
+      play: () => this.startFromTitle(),
+      options: () => this.hub.options(() => this.title()),
+      credits: () => this.hub.credits(() => this.title()),
+    }, 'dim');
+    this.audio.music('title');
+  }
+  async startFromTitle() {
+    this.firstGesture();
+    this.ui.closeScreen();
+    if (this.save.tutorial === 0) { await this.intro(); this.startRun('clairiere', { tutorial: true }); } else this.hub.open();
+  }
+  async intro() {
+    const cab = this.cabin, A = this.audio;
+    this.state = 'intro';
+    await this.fade(1, 500);
+    A.music('none');
+    cab.candle.setLit(false, true); cab.host.eyes(0);
+    this.setCam('hote', true);
+    await wait(700);
+    A.sfx('match_strike'); await wait(650);
+    cab.candle.setLit(true); A.sfx('candle_light');
+    this.fade(0, 1600);
+    await wait(1500);
+    cab.host.eyes(1); A.sfx('secret', { vol: 0.6, pitch: 0.7 }); cab.host.gesture('pencher');
+    await wait(500);
+    A.music('prep');
+    await this.ui.say(LINES.intro.slice(0, 2), { block: true });
+    this.setCam('jeu', false, 1.6);
+    cab.host.gesture('pointer');
+    await this.ui.say(LINES.intro.slice(2), { block: true });
+  }
+
+  // ------------------------------------------------------------------ veillée
+  startRun(zoneId, { tutorial = false } = {}) {
+    const zone = ZONE_BY_ID[zoneId] || ZONES[0];
+    const save = this.save;
+    const opts = { zone, deck: [...save.deck], levels: { ...save.collection }, seed: (Date.now() & 0xffffff) + save.stats.runs * 13, meta: metaFromSave(save) };
+    if (tutorial) {
+      // première veillée guidée : pioche et premières vagues écrites à la main
+      opts.noShuffle = true;
+      opts.deck = ['allumette', 'chevre', 'mortier', 'cloueuse', 'machoires', 'mortier', 'cloueuse', 'allumette', 'chien', 'machoires', 'cloueuse'].reverse();
+      opts.deck = ['chevre', 'cloueuse', 'mortier', 'allumette', 'mortier', 'machoires', 'cloueuse', 'allumette', 'chien', 'cloueuse', 'machoires'];
+      opts.meta.handStart = 3; opts.meta.braiseStart = 3;
+      opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 4, gap: 1.1, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 2, gap: 2, delay: 0, path: 0 }, { type: 'tique', count: 5, gap: 0.5, delay: 3.5, path: 0 }] } : null);
+    }
+    if (this.run) this.endRunScene();
+    const sim = new Sim(opts);
+    const board = new Board(sim);
+    this.scene.add(board.group);
+    const view = new View(this.scene, sim, board, {
+      audio: this.audio,
+      shake: (s) => this.shake(s),
+      floater: (v3, text, cls) => { const p = this.project(v3); this.ui.floater(p.x, p.y, text, cls); },
+      onLoot: (n, kind) => { this.audio.sfx(kind === 'noyau' ? 'loot_core' : 'loot', { vol: 0.5 }); this.run.shownBag = Math.min(sim.bag.ferraille, (this.run.shownBag || 0) + n); },
+      onEvent: (ev) => this.onSimEvent(ev),
+      onBoss: (e) => this.onBoss(e),
+      bagPos: new THREE.Vector3(5.4, 0.7, -1),
+      candlePos: this.cabin.candle.position,
+    });
+    view.setQuality(this.psx.lowH, this.camera.fov);
+    this.run = { sim, board, view, zone, tutorial, sel: -1, selUnit: null, shownBag: 0, look: new THREE.Vector3(0, 0, 0), tuto: tutorial ? { step: 0 } : null, hbT: 0, lastHandLen: 0, idle: 0 };
+    this.state = 'run'; this.speed = this.save.options.speed || 1; this.paused = false;
+    // lumière propre à la maquette (index 4) : elle luit doucement, comme par magie
+    const acc = new THREE.Color(zone.palette.accent).lerp(new THREE.Color(0xffd0a0), 0.45);
+    setLight(4, 0, 4.2, 0.5, acc, 0.62, 12.5);
+    G.uAmbient.value.setRGB(...zone.palette.amb);
+    this.ui.closeScreen(); this.ui.closeModal();
+    this.ui.show('hud', 'hand', 'actions'); this.ui.select(-1); this.ui._handKey = ''; this.ui._hudKey = ''; this.ui._actKey = '';
+    this.setCam('jeu', !tutorial, 1.8);
+    this.cabin.candle.setLit(true); this.cabin.candle.setLevel(1); this.cabin.host.eyes(1); this.cabin.host.setMood('calme'); this.cabin.host.visible(true);
+    this.audio.music('prep'); this.audio.setIntensity(0);
+    this.psx.postUniforms.uDesat.value = 0; this.psx.postUniforms.uPulse.value = 0;
+    save.stats.runs++; this.persist();
+    if (tutorial) this.tutorial(); else { this.ui.banner(zone.name, zone.sub); this.bark('zone.' + zone.id, true); }
+  }
+  endRunScene() {
+    const r = this.run; if (!r) return;
+    r.view.dispose(); r.board.dispose();
+    this.run = null;
+    setLight(4, 0, 0, 0, 0x000000, 0, 1);
+    G.uAmbient.value.copy(this.baseAmbient);
+    this.psx.postUniforms.uPulse.value = 0;
+    this.ui.hide('hud', 'hand', 'actions', 'wave', 'detail'); this.ui.pointer(null);
+  }
+
+  /** Une réplique courte, non bloquante, espacée des précédentes. */
+  bark(key, force = false, mood) {
+    if (!force && (this.t - this.barkT < 9 || this.ui.talking)) return false;
+    const line = pickLine(key); if (!line) return false;
+    this.barkT = this.t;
+    if (mood) this.cabin.host.setMood(mood);
+    this.ui.say(line, { hold: Math.max(1800, line.length * 60) });
+    return true;
+  }
+
+  syncRun(dt) {
+    const r = this.run, sim = r.sim, ui = this.ui;
+    const z = r.zone;
+    r.shownBag = Math.min(sim.bag.ferraille, r.shownBag);
+    if (sim.phase !== 'vague') r.shownBag = sim.bag.ferraille;
+    ui.setHud({ flame: sim.flame, flameMax: sim.flameMax, braise: sim.braise, wave: sim.wave, waves: z.waves, bag: r.shownBag, mult: sim.mult(), noyaux: sim.bag.noyaux, cards: sim.bag.cards.length, speed: this.paused ? 0 : this.speed, zoneName: z.name });
+    const fresh = sim.hand.length > r.lastHandLen ? r.lastHandLen : -1; r.lastHandLen = sim.hand.length;
+    if (r.sel >= sim.hand.length) this.selectCard(-1);
+    ui.setHand(sim.hand, sim.braise, sim.levels, fresh);
+    const acts = [];
+    const canDraw = sim.braise >= sim.drawCost() && sim.hand.length < 8 && (sim.draw.length + sim.discard.length > 0);
+    const tut = r.tuto && r.tuto.step < 3;
+    if (sim.phase === 'prep') {
+      if (!tut || r.tuto.step === 2) acts.push({ id: 'bell', label: sim.nextWave && sim.nextWave.boss ? 'Sonner : BOSS' : 'Sonner la cloche', sub: 'vague ' + (sim.wave + 1), cls: sim.nextWave && sim.nextWave.boss ? 'rouge' : 'or' });
+      if (!r.tuto) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
+    } else if (sim.phase === 'vague' && !r.tuto) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
+    ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell'));
+    if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen);
+    else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…'); } else ui.setWaveBox(null);
+    // bougie et danger
+    this.cabin.candle.setLevel(sim.flame / sim.flameMax);
+    const low = sim.flame <= 1 && (sim.phase === 'vague' || sim.phase === 'prep');
+    this.psx.postUniforms.uPulse.value = low ? 0.55 + 0.45 * Math.sin(this.t * 5) : 0;
+    if (low && sim.phase === 'vague') { r.hbT -= dt; if (r.hbT <= 0) { r.hbT = 0.85; this.audio.sfx('heartbeat'); } }
+    if (sim.phase === 'vague') { const n = sim.enemies.length; this.audio.setIntensity(Math.min(1, n / 18 + (sim.currentWave && sim.currentWave.boss ? 0.5 : 0))); }
+    // regard du Cirier : la machine la plus avancée, sinon le centre
+    let lead = null; for (const e of sim.enemies) if (!lead || e.d > lead.d) lead = e;
+    if (lead) r.look.set(lead.x, 0.5, lead.z); else r.look.set(0, 0, 1);
+    // conseil d'inactivité
+    if (sim.phase === 'prep' && !r.tuto) { r.idle += dt; if (r.idle > 40) { r.idle = 0; this.bark('idle'); } } else r.idle = 0;
+    // flèche du tutoriel
+    if (r.tuto) this.tutoPointer();
+    // détail d'unité : garde les valeurs fraîches
+    if (r.selUnit) { if (!r.selUnit.alive) this.clearSel(); else if ((this.frames & 15) === 0) ui.detailUnit(r.selUnit, this.refundOf(r.selUnit)); }
+  }
+  refundOf(u) { return u.def.sacrifice ? Math.max(Math.floor(u.def.cost / 2), u.def.sacrifice.braise) : Math.floor(u.def.cost / 2); }
+
+  // ------------------------------------------------------------------ entrées sur la maquette
+  cellAt(x, y) { const r = this.run; if (!r) return null; return r.board.pick((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1, this.camera); }
+  boardHover(x, y) {
+    const r = this.run; if (!r) return false;
+    const cell = this.cellAt(x, y);
+    const sim = r.sim;
+    if (r.sel >= 0 && sim.hand[r.sel]) {
+      const id = sim.hand[r.sel], def = CARDS[id];
+      if (!cell) { r.board.hover(null); return false; }
+      const ok = !sim.whyNot(id, cell);
+      r.board.hover(cell, ok, def.type === 'tourelle' ? def.range : def.markAura || (def.fly ? def.range : 0), def.type === 'rituel' && def.target === 'zone' ? def.radius : def.type === 'piege' && (def.splash || def.radius) ? (def.splash || def.radius) : 0);
+      return true;
+    }
+    if (!r.selUnit) r.board.hover(cell && sim.cell(cell.c, cell.r).unit ? cell : null, true, 0);
+    return !!cell;
+  }
+  boardTap(x, y) {
+    const r = this.run; if (!r || this.ui.modalOpen) return;
+    const cell = this.cellAt(x, y); const sim = r.sim;
+    if (r.sel >= 0) {
+      const id = sim.hand[r.sel]; const def = CARDS[id];
+      if (!cell) { this.selectCard(-1); return; }
+      if (def.type === 'rituel' && def.target === 'aucune') { this.playSel(null); return; }
+      this.playSel(cell);
+      return;
+    }
+    if (cell) { const u = sim.cell(cell.c, cell.r).unit; if (u) { this.selectUnit(u); return; } }
+    this.clearSel();
+  }
+  playSel(cell) {
+    const r = this.run, sim = r.sim; const i = r.sel; const id = sim.hand[i];
+    const why = sim.whyNot(id, cell);
+    if (why) { this.ui.toast(why); this.audio.sfx('card_invalid'); return false; }
+    sim.playCard(i, cell);
+    this.audio.sfx('card_place');
+    const def = CARDS[id];
+    if (def.type === 'rituel') this.cabin.host.setMood(def.tags.includes('sacrifice') ? 'avide' : 'amuse');
+    this.selectCard(-1);
+    r.idle = 0;
+    return true;
+  }
+  selectCard(i, fromDrag = false) {
+    const r = this.run; if (!r) return;
+    const sim = r.sim;
+    r.selUnit = null;
+    if (i < 0 || !sim.hand[i]) { r.sel = -1; this.ui.select(-1); r.board.showValid(null); r.board.hover(null); this.ui.hideDetail(); return; }
+    r.sel = i; this.ui.select(i);
+    const id = sim.hand[i], def = CARDS[id];
+    if (!fromDrag) this.audio.sfx('card_select');
+    const noTarget = def.type === 'rituel' && def.target === 'aucune';
+    const zone = def.type === 'rituel' && def.target === 'zone';
+    r.board.showValid(noTarget || zone || sim.braise < def.cost ? null : sim.validCells(id));
+    r.board.hover(null);
+    let extra = '';
+    if (sim.braise < def.cost) extra = `<p class="danger">Il te manque ${def.cost - sim.braise} braise${def.cost - sim.braise > 1 ? 's' : ''}.</p>`;
+    else if (noTarget) extra = '<div class="row"><button class="btn or petit" data-act="cast">Lancer le rituel</button></div>';
+    else extra = `<p class="hint">${def.type === 'tourelle' ? 'Touche une case hors du chemin.' : def.type === 'rituel' ? (def.target === 'zone' ? 'Touche la zone à viser.' : 'Touche une de tes cartes posées.') : 'Touche une case du chemin.'}</p>`;
+    this.ui.detailCard(id, sim.cardLevel(id), extra);
+  }
+  hoverCard(i) {
+    const r = this.run; if (!r || r.sel >= 0 || r.selUnit) return;
+    if (i < 0) { this.ui.hideDetail(); return; }
+    const id = r.sim.hand[i]; if (id) this.ui.detailCard(id, r.sim.cardLevel(id));
+  }
+  dropCard(i, x, y, cancel) {
+    const r = this.run; if (!r) return;
+    if (cancel) { this.selectCard(-1); return; }
+    const id = r.sim.hand[i]; const def = CARDS[id]; if (!def) return;
+    r.sel = i;
+    const cell = this.cellAt(x, y);
+    const handTop = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch')) || 134) - 30;
+    if (def.type === 'rituel' && def.target === 'aucune') { if (y < handTop) this.playSel(null); else this.selectCard(i, true); return; }
+    if (cell && y < handTop + 20) { if (!this.playSel(cell)) this.selectCard(i, true); } else this.selectCard(i, true);
+  }
+  selectUnit(u) {
+    const r = this.run; this.selectCard(-1);
+    r.selUnit = u; this.audio.sfx('card_select', { pitch: 0.8 });
+    r.board.hover({ c: u.c, r: u.r }, true, u.kind === 'tourelle' ? r.sim.unitRange(u) : u.def.markAura || u.def.radius || (u.def.fly ? u.def.range : 0));
+    this.ui.detailUnit(u, this.refundOf(u));
+  }
+  clearSel() { const r = this.run; if (!r) return; r.selUnit = null; this.selectCard(-1); }
+
+  onAct(a) {
+    const r = this.run;
+    switch (a) {
+      case 'bell': if (r && r.sim.startWave()) { this.clearSel(); } break;
+      case 'draw': if (r && r.sim.buyDraw()) this.audio.sfx('card_draw'); else this.audio.sfx('ui_error'); break;
+      case 'speed': this.speed = this.speed === 1 ? 2 : 1; this.save.options.speed = this.speed; this.persist(); this.ui._hudKey = ''; break;
+      case 'menu': this.pauseMenu(); break;
+      case 'cast': if (r && r.sel >= 0) this.playSel(null); break;
+      case 'sacrifice': if (r && r.selUnit) { const u = r.selUnit; r.selUnit = null; r.sim.sacrifice(u); this.ui.hideDetail(); r.board.hover(null); this.bark('sacrifice', false, 'avide'); this.cabin.host.gesture('prendre'); } break;
+      case 'close-detail': this.clearSel(); break;
+    }
+  }
+  onKey(e) {
+    if (e.key === 'Escape') { if (this.ui.modalOpen && this._pauseOpen) { this.closePause(); } else if (this.run && !this.ui.modalOpen) { if (this.run.sel >= 0 || this.run.selUnit) this.clearSel(); else this.pauseMenu(); } }
+    if (!this.run || this.ui.modalOpen) return;
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (this.ui.talking && this.ui.el.dlg.onclick) this.ui.el.dlg.onclick(); else this.onAct('bell'); }
+    if (e.key >= '1' && e.key <= '8') this.selectCard(Number(e.key) - 1 === this.run.sel ? -1 : Number(e.key) - 1);
+    if (e.key === 'f' || e.key === 'F') this.onAct('speed');
+    if (e.key === 'p' || e.key === 'P') this.onAct('draw');
+  }
+  pauseMenu() {
+    if (!this.run) return;
+    this.paused = true; this._pauseOpen = true;
+    this.ui.modal(`<div class="panel" style="width:min(420px,100%)"><h2>Pause</h2><p class="quote">« Je ne bouge pas. Elles non plus. Profite. »</p>
+      <div class="row" style="flex-direction:column"><button class="btn or" data-a="resume">Reprendre</button><button class="btn" data-a="options">Réglages</button><button class="btn rouge" data-a="quit">Abandonner la veillée<span class="sub">tout le sac est perdu</span></button></div></div>`, {
+      resume: () => this.closePause(),
+      options: () => { this.ui.closeModal(); this.hub.options(() => this.pauseMenu(), true); },
+      quit: () => { this.closePause(); const sim = this.run.sim; if (!sim.outcome) { sim.flame = 0; sim._end('perdu'); } },
+    });
+  }
+  closePause() { this.paused = false; this._pauseOpen = false; this.ui.closeModal(); this.last = performance.now(); }
+
+  // ------------------------------------------------------------------ réactions aux événements
+  onSimEvent(ev) {
+    const r = this.run, sim = r.sim, A = this.audio, host = this.cabin.host;
+    switch (ev.t) {
+      case 'draw': A.sfx('card_draw'); break;
+      case 'refus': this.ui.toast(ev.why); A.sfx('card_invalid'); break;
+      case 'wave_start': {
+        A.sfx('bell'); host.gesture('cloche');
+        const boss = ev.boss;
+        this.ui.banner(boss ? ENEMIES[boss].name : 'Vague ' + (sim.wave + 1), boss ? 'Il arrive.' : pickLine('bell'), boss ? 'boss' : '');
+        A.music(boss ? 'boss' : 'wave');
+        for (const g of ev.wave.groups) this.save.seen[g.type] = 1;
+        this.cabin.flashWindow(1, 0xffb070);
+        host.setMood(boss ? 'grave' : 'calme');
+        break;
+      }
+      case 'pod': this.cabin.flashWindow(0.8, 0xff9050); break;
+      case 'wave_clear': A.sfx('wave_clear'); A.music(sim.flame <= 1 ? 'danger' : 'prep'); A.setIntensity(0); host.setMood('amuse'); break;
+      case 'flame': {
+        this.cabin.candle.flare(-1);
+        if (ev.why === 'fuite') { host.setMood('colere'); host.gesture('frapper'); if (ev.left === 1) this.bark('lastFlame', true, 'grave'); else if (ev.left > 0) this.bark('leak', false, 'colere'); }
+        if (ev.left > 0) A.sfx('flame_lost');
+        if (ev.left === 1) A.music('danger');
+        break;
+      }
+      case 'death': {
+        if (ev.e.def.boss) { this.bark('bossDown', true, 'grave'); host.gesture('pencher'); } else if (ev.loot >= 5 && Math.random() < 0.25) this.bark('kill', false, 'amuse');
+        if (r.tuto && r.tuto.step === 3 && !r.tuto.lootSaid) { r.tuto.lootSaid = true; this.ui.say(LINES.tuto.loot, { hold: 2600 }); }
+        break;
+      }
+      case 'remove': if (ev.reason === 'mort') this.bark('unitDead'); break;
+      case 'embrase': this.bark('oilFire', false, 'amuse'); break;
+      case 'rituel': if (ev.id === 'recel') this.bark('greed', true, 'avide'); if (ev.id === 'pacte') host.gesture('prendre'); break;
+      case 'reward': setTimeout(() => this.rewardModal(), 900); break;
+      case 'choice': setTimeout(() => this.choiceModal(), r.sim.bag.cards.length && sim.wavesCleared % 2 === 1 ? 250 : 900); break;
+      case 'gain_card': A.sfx('reward'); break;
+      case 'prep': host.gesture('donner'); break;
+      case 'end': setTimeout(() => this.endRun(ev.res), ev.outcome === 'perdu' ? 400 : 1300); break;
+    }
+  }
+  onBoss(e) { this.bark('boss.' + e.id, true, 'grave'); this.cabin.host.gesture('pencher'); this.cabin.flashWindow(1.5, 0xff4030); }
+
+  rewardModal() {
+    const r = this.run; if (!r || r.sim.phase !== 'recompense') return;
+    const sim = r.sim; const o = sim.rewardOptions;
+    this.cabin.host.gesture('donner'); this.cabin.host.setMood('amuse');
+    this.audio.sfx('card_flip');
+    const line = r.tuto ? 'Prends-en une. Si tu repars vivant, elle est à toi pour toujours.' : pickLine('reward');
+    this.ui.modal(`<div class="panel"><h2>Le Cirier te tend trois cartes</h2><p class="quote">« ${line} »</p>
+      <div class="cards-row">${o.map((id, i) => `<div data-a="pick" data-v="${i}">${cardHTML(id, { big: true, level: sim.cardLevel(id) })}${this.save.collection[id] ? '' : '<p class="gold" style="text-align:center;margin:2px 0 0">nouvelle</p>'}</div>`).join('')}</div>
+      <div class="row"><button class="btn petit back" data-a="skip">Refuser<span class="sub">+8 de ferraille</span></button></div></div>`, {
+      pick: (v) => { this.ui.closeModal(); sim.pickReward(Number(v)); },
+      skip: () => { this.ui.closeModal(); sim.pickReward(-1); },
+    });
+  }
+  choiceModal() {
+    const r = this.run; if (!r || r.sim.phase !== 'choix') return;
+    const sim = r.sim; const z = r.zone;
+    if (r.tuto && !r.tuto.choiceSaid) { r.tuto.choiceSaid = true; this.setCam('hote', false, 2); this.cabin.host.gesture('pencher'); this.ui.say(LINES.tuto.choice, { block: true }).then(() => { this.setCam('jeu', false, 2); this.choiceModal(); }); return; }
+    const mult = sim.mult(); const now = Math.round(sim.bag.ferraille * mult);
+    const next = sim.nextWave; const sum = waveSummary(next);
+    const nextMult = mult + 0.12;
+    const braise = sim.meta.braiseWave + Math.floor(sim.wave / 3);
+    this.cabin.host.setMood('avide');
+    const last = sim.wave === z.waves - 1;
+    this.ui.modal(`<div class="panel"><h2>Vague ${sim.wave} repoussée</h2><p class="quote">« ${pickLine('choiceAsk')} »</p>
+      <div class="choice">
+        <div class="side"><h3>Partir</h3><div class="big">${now} <small>ferraille</small></div>
+          <p>${sim.bag.ferraille} ramassée × ${fr(mult)}${sim.bag.noyaux ? ` · <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}${sim.bag.cards.length ? ` · <span class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''}</span>` : ''}</p>
+          <p class="ok">Tout est à toi. Sûr.</p>
+          <button class="btn or" data-a="leave">Prendre le sac et partir</button></div>
+        <div class="side"><h3>Rester</h3><div class="big">× ${fr(nextMult)} <small>au prochain palier</small></div>
+          <p>${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} +${braise} braises, +${sim.meta.drawWave} cartes.</p>
+          <div class="foes" style="display:flex;gap:4px;flex-wrap:wrap">${sum.map((f) => { const d = ENEMIES[f.type]; return `<div class="foe ${d.boss ? 'boss' : ''} ${this.save.seen[f.type] ? '' : 'new'}" data-tip="<b>${d.name}</b>${d.text}"><img src="${thumb('e:' + f.type)}" alt="">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`; }).join('')}</div>
+          <p class="danger">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, tu perds ${sim.meta.insurance ? 'presque ' : ''}tout.</p>
+          <button class="btn rouge" data-a="stay">Rester à table</button></div>
+      </div></div>`, {
+      leave: () => { this.ui.closeModal(); this.bark('choiceLeave', true, 'calme'); sim.leave(); },
+      stay: () => { this.ui.closeModal(); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(); },
+    });
+  }
+
+  async endRun(res) {
+    const r = this.run; if (!r) return;
+    const A = this.audio, host = this.cabin.host, save = this.save;
+    this.ui.closeModal(); this.ui.hush(); this.clearSel();
+    this.ui.hide('hand', 'actions', 'wave', 'detail'); this.ui.pointer(null);
+    const lost = res.outcome === 'perdu';
+    // applique le résultat à la sauvegarde
+    const zs = save.zones[res.zone] || (save.zones[res.zone] = { best: 0, cleared: false, runs: 0 });
+    zs.runs++; zs.best = Math.max(zs.best, res.wavesCleared);
+    const first = res.outcome === 'gagne' && !zs.cleared;
+    if (res.outcome === 'gagne') zs.cleared = true;
+    const newCards = [], dupes = [];
+    for (const id of res.cards) { if (save.collection[id]) dupes.push(id); else { save.collection[id] = 1; newCards.push(id); } }
+    const dupeFer = dupes.length * 15;
+    save.ferraille += res.ferraille + dupeFer; save.noyaux += res.noyaux;
+    save.stats.kills += res.kills; save.stats.totalFerraille += res.ferraille;
+    if (lost) { save.stats.lost++; save.stats.streak = 0; } else { save.stats.extracted++; save.stats.streak++; save.stats.bestHaul = Math.max(save.stats.bestHaul, res.ferraille); }
+    save.tutorial = 1; save.shop = null;
+    this.persist();
+    if (lost) {
+      A.music('none'); A.sfx('defeat'); host.setMood('avide'); host.gesture('prendre');
+      this.cabin.candle.setLit(false);
+      this.psx.postUniforms.uDesat.value = 0.8;
+      this.setCam('hote', false, 1.2);
+      await wait(1500);
+      await this.ui.say(pickLine('defeat'), { block: true });
+    } else {
+      A.music('hub'); A.sfx('extract'); host.setMood('calme');
+      this.setCam('hote', false, 1.4);
+      await wait(600);
+      await this.ui.say(pickLine(res.outcome === 'gagne' ? 'win' : 'extract'), { block: true });
+      A.sfx('coins');
+    }
+    const z = ZONE_BY_ID[res.zone];
+    const title = lost ? 'La flamme est morte' : res.outcome === 'gagne' ? z.name + ' : nettoyée' : 'Tu repars vivant';
+    const nextZone = first ? ZONES[ZONES.indexOf(z) + 1] : null;
+    this.ui.modal(`<div class="panel"><h2 class="${lost ? 'danger' : ''}">${title}</h2>
+      <p>${z.name} · ${res.wavesCleared} vague${res.wavesCleared > 1 ? 's' : ''} repoussée${res.wavesCleared > 1 ? 's' : ''} · ${res.kills} machines détruites</p>
+      <div class="tally">
+        <span>Ferraille ramassée</span><span>${res.raw}</span>
+        ${lost ? `<span class="danger">Gardée par le Cirier</span><span class="danger">−${res.raw - res.ferraille}</span>${res.lostCards.length ? `<span class="danger">Cartes perdues</span><span class="danger">${res.lostCards.length}</span>` : ''}`
+    : `<span>Prime de veillée</span><span>× ${fr(res.mult)}</span>${res.noyaux ? `<span class="cold">Noyaux de séraphe</span><span class="cold">+${res.noyaux}</span>` : ''}${dupeFer ? `<span>Cartes en double fondues</span><span>+${dupeFer}</span>` : ''}`}
+        <span class="tot">${lost ? 'Tu gardes' : 'Dans ta poche'}</span><span class="tot">${res.ferraille + dupeFer}</span>
+      </div>
+      ${newCards.length ? `<h3>Nouvelles cartes</h3><div class="cards-row">${newCards.map((id) => cardHTML(id, { big: false })).join('')}</div>` : ''}
+      ${first ? `<h3 class="gold">${z.final ? 'Le Cratère est tombé.' : 'Le maître des lieux est tombé.'}</h3><p>${nextZone ? 'Nouvelle zone ouverte : <b class="gold">' + nextZone.name + '</b>. ' : ''}Quelque chose a bougé dans la cabane.</p>` : ''}
+      ${lost && !save.upgrades.sac ? '<p>Un <b class="gold">Double fond</b>, à l\'établi, sauverait une part du sac la prochaine fois.</p>' : ''}
+      <div class="row"><button class="btn or" data-a="ok">Retour à la cabane</button></div></div>`, {
+      ok: async () => {
+        this.ui.closeModal();
+        await this.fade(1, 400);
+        this.endRunScene(); this.psx.postUniforms.uDesat.value = 0; this.cabin.candle.setLit(true, true); this.cabin.candle.setLevel(1);
+        this.ui.hide('hud');
+        this.hub.open(first && z.final ? 'ending' : null);
+        this.fade(0, 600);
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ tutoriel (première veillée)
+  async tutorial() {
+    const r = this.run, sim = r.sim, T = LINES.tuto;
+    const until = async (cond) => { while (this.run === r && !cond()) await wait(120); return this.run === r; };
+    r.tuto.step = 0;
+    await wait(500);
+    this.ui.say(T.place, { hold: 60000 });
+    if (!await until(() => sim.units.some((u) => u.kind === 'tourelle'))) return;
+    r.tuto.step = 1; this.audio.sfx('reward', { vol: 0.5 });
+    sim.hand.push('machoires'); // le Cirier glisse un piège
+    this.cabin.host.gesture('donner');
+    this.ui.say(T.trap, { hold: 60000 });
+    if (!await until(() => sim.units.some((u) => u.kind === 'piege') || sim.phase !== 'prep')) return;
+    r.tuto.step = 2;
+    this.ui.say(T.bell, { hold: 60000 });
+    if (!await until(() => sim.phase === 'vague')) return;
+    this.ui.hush(); r.tuto.step = 3;
+    if (!await until(() => sim.phase === 'recompense' || sim.phase === 'choix' || sim.outcome)) return;
+    if (r.tuto) r.tuto.step = 4;
+    if (!await until(() => sim.phase === 'prep' || sim.outcome)) return;
+    if (sim.outcome) return;
+    await this.ui.say([T.braise, T.block], { hold: 4200 });
+    if (r.tuto) r.tuto.step = 5;
+  }
+  tutoPointer() {
+    const r = this.run, sim = r.sim, st = r.tuto.step; const ui = this.ui;
+    let p = null;
+    const cellPx = (c, row) => this.project(new THREE.Vector3(cellX(c), BOARD_Y + 0.3, cellZ(row)));
+    const cardPx = (id) => { const i = sim.hand.indexOf(id); const el = ui.el.hand.children[i]; if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 4 }; };
+    if (sim.phase === 'prep' && !ui.modalOpen) {
+      if (st === 0) p = r.sel >= 0 && sim.hand[r.sel] === 'cloueuse' ? cellPx(3, 4) : cardPx('cloueuse');
+      else if (st === 1) p = r.sel >= 0 && sim.hand[r.sel] === 'machoires' ? cellPx(4, 5) : cardPx('machoires');
+      else if (st === 2) { const b = ui.rect('bell'); if (b) p = { x: b.left + b.width / 2, y: b.top + 2 }; }
+    }
+    if (p) ui.pointer(p.x, p.y); else ui.pointer(null);
+    if (st >= 5) { ui.pointer(null); r.tuto = null; }
+  }
+}
+
+const game = new Game();
+game.boot().catch((e) => {
+  console.error(e);
+  const b = document.getElementById('boot');
+  if (b) b.innerHTML = '<div class="boot-in"><p>La bougie ne veut pas prendre.</p><p style="font-size:16px">' + String(e.message || e) + '</p></div>';
+});

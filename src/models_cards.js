@@ -37,6 +37,13 @@ function rod(b, p0, p1, r0, r1 = r0, seg = 4, o = {}, open = false) {
   g.translate((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
   return b.add(g, o);
 }
+/** disque plat (une face) centré en p, tourné vers la direction n */
+function disc(b, p, n, r, seg = 6, o = {}) {
+  const g = new THREE.CircleGeometry(r, seg);
+  g.applyQuaternion(_q.setFromUnitVectors(_a.set(0, 0, 1), _d.set(n[0], n[1], n[2]).normalize()));
+  g.translate(p[0], p[1], p[2]);
+  return b.add(g, o);
+}
 /** polygone plat double face (éventail depuis le 1er point) */
 function poly(b, pts, o = {}) {
   const pos = [];
@@ -389,13 +396,14 @@ const BUILD = {
     let top = 0;
     for (let i = 0; i < 6; i++) {
       const x = -0.3 + i * 0.12, L = 0.44 + [0.3, 0.14, 0, 0.06, 0.2, 0.36][i] * 0.75, p0 = [x, 0.2, -0.16], p1 = [x, 0.2 + ca * L, -0.16 + sa * L];
-      rod(h, p0, p1, 0.062, 0.062, 6, { color: 0xdcb04a, color2: mul(P.laiton, 0.6) });
-      rod(h, [x, p1[1] - ca * 0.01, p1[2] - sa * 0.01], [x, p1[1] + ca * 0.006, p1[2] + sa * 0.006], 0.044, 0.044, 6, { color: P.noir });
+      rod(h, p0, p1, 0.062, 0.062, 6, { color: 0xdcb04a, color2: mul(P.laiton, 0.6) }, true);
+      disc(h, p1, [0, ca, sa], 0.062, 6, { color: 0xdcb04a });
+      disc(h, [x, p1[1] + ca * 0.004, p1[2] + sa * 0.004], [0, ca, sa], 0.044, 6, { color: P.noir });
       top = Math.max(top, p1[1]);
     }
     for (const d of [0.1, 0.36]) h.box(0.76, 0.05, 0.15, { y: 0.2 + ca * d, z: -0.16 + sa * d, rx: a, color: P.ferSombre });
     turret(g, mat, b, h, { muzzle: [0, 0.2 + ca * 0.6, -0.16 + sa * 0.6], recoil: 0.1, dip: 0.03 });
-    g.userData.height = top + 0.1;
+    g.userData.height = Math.round((top + 0.1) * 100) / 100;
   },
 
   recuperateur(g, mat) { // gros aimant en fer à cheval sur un mât + caisse de ferraille

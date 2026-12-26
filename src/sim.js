@@ -56,6 +56,7 @@ export class Sim {
     this.rewardOptions = null;
     this.outcome = null;
     this._buildGrid();
+    this._recalc();
     // deck
     this.draw = [...opts.deck];
     if (!opts.noShuffle) this._shuffle(this.draw);

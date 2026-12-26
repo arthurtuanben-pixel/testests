@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Cabane — banc d'essai</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;display:block}
+#lab{position:fixed;left:6px;top:4px;color:#e8d9a8;font:11px monospace;white-space:pre;pointer-events:none;opacity:.8}</style></head>
+<body><canvas id="c"></canvas><div id="lab"></div>
+<script type="module">
+// ?cam=jeu|dialogue|large|portrait|radio|trappe|horloge|tableau|etabli|etagere|fenetre|porte
+// &mood=colere &gesture=pencher &pre=0.9 (secondes simulées avant affichage) &freeze=1 &level=0.4 &lit=0
+// &secret=radio:2,trappe:2 &shake=1 &flash=1 &reveal=1 &eyes=0.5 &talk=1 &lean=0.6 &look=x,y,z &lamp=1 (lanterne d'essai, lumière 3)
+// &board=0 (cache le plateau gris) &host=0 &crt=0.5 &res=300 &fov=…
+import { THREE, PSXRenderer, G, setLight, setDefaultMap, psxMaterial } from '../src/psx.js';
+import { TEX } from '../src/textures.js';
+import { geo } from '../src/geo.js';
+import { createCabin, applyCabinAtmosphere } from '../src/cabin.js';
+const q = new URLSearchParams(location.search);
+setDefaultMap(TEX.grain());
+const psx = new PSXRenderer(document.getElementById('c'));
+psx.setQuality({ resH: +(q.get('res') || 300), crt: +(q.get('crt') ?? 0.5) });
+psx.renderer.info.autoReset = false;
+const scene = new THREE.Scene();
+applyCabinAtmosphere();
+const cabin = createCabin();
+scene.add(cabin.group);
+window.cabin = cabin;
+// plateau gris provisoire dans la zone réservée
+if (q.get('board') !== '0') {
+  const b = geo();
+  b.box(7, 0.3, 9, { y: 0.15, color: 0x55554f });
+  b.plane(7, 9, 7, 9, { y: 0.31, color: 0x6a6a62 });
+  for (let i = 0; i < 5; i++) b.box(0.5, 0.5 + i * 0.25, 0.5, { x: -2.4 + i * 1.2, by: 0.3, z: -2 + (i % 2) * 3, color: 0x8a7a5a });
+  scene.add(new THREE.Mesh(b.build(), psxMaterial({ map: TEX.grain() })));
+}
+const cams = {
+  jeu: [[0, 10.5, 11.5], [0, 0, -0.8], 50],
+  dialogue: [[0, 7.2, 9.5], [0, 5.6, -8], 50],
+  large: [[9, 9, 17], [0, 3, -3], 50],
+  portrait: [[0, 17, 9.5], [0, 0, -1.5], 62],
+};
+const cn = q.get('cam') || 'jeu';
+let cdef = cams[cn];
+if (!cdef && cabin.hotspots[cn]) { const h = cabin.hotspots[cn]; cdef = [h.cam.toArray(), h.target.toArray(), 45]; }
+if (!cdef) cdef = cams.jeu;
+if (q.get('pos')) cdef = [q.get('pos').split(',').map(Number), (q.get('tgt') || '0,0,0').split(',').map(Number), 50];
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || cdef[2]), 1, 0.1, 200);
+cam.position.set(...cdef[0]); cam.lookAt(...cdef[1]);
+function resize() { psx.resize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+// état demandé
+if (q.get('mood')) cabin.host.setMood(q.get('mood'));
+if (q.get('level')) cabin.candle.setLevel(+q.get('level'));
+if (q.get('lit') === '0') cabin.candle.setLit(false, true);
+if (q.get('eyes')) cabin.host.eyes(+q.get('eyes'));
+if (q.get('talk')) cabin.host.talk(true);
+if (q.get('lean')) cabin.host.lean(+q.get('lean'));
+if (q.get('host') === '0') cabin.host.visible(false);
+if (q.get('reveal')) cabin.host.reveal(+q.get('reveal'));
+if (q.get('loot')) cabin.setLoot(+q.get('loot'));
+for (const s of (q.get('secret') || '').split(',').filter(Boolean)) { const [id, st] = s.split(':'); cabin.setSecret(id, +st); }
+const look = q.get('look') ? q.get('look').split(',').map(Number) : cam.position.toArray();
+cabin.host.lookAt(...look);
+if (q.get('lamp')) setLight(3, cam.position.x, cam.position.y, cam.position.z, 0xffd0a0, +q.get('lamp'), 30);
+// pré-simulation déterministe : on règle l'état, on avance « settle » s, on lance geste/secousse, puis « pre » s
+let t = +(q.get('t') || 0);
+const step = (sec) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { t += 1 / 60; cabin.update(t, 1 / 60); } };
+step(+(q.get('settle') ?? 3));
+if (q.get('gesture')) cabin.host.gesture(q.get('gesture'));
+if (q.get('shake')) cabin.shake(+q.get('shake'));
+if (q.get('flash')) cabin.flashWindow(+q.get('flash'), q.get('flashcol') ? +q.get('flashcol') : undefined);
+step(+(q.get('pre') || 0));
+const freeze = q.get('freeze') === '1';
+const lab = document.getElementById('lab');
+let last = performance.now(), frames = 0, fpsT = 0, fps = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!freeze) { t += dt; cabin.update(t, dt); }
+  G.uTime.value = t;
+  psx.renderer.info.reset();
+  psx.render(scene, cam);
+  frames++; fpsT += dt; if (fpsT > 0.5) { fps = frames / fpsT; frames = 0; fpsT = 0; }
+  const inf = psx.renderer.info.render;
+  window.__info = { calls: inf.calls - 1, tris: inf.triangles - 2 };
+  if (q.get('labels') !== '0') lab.textContent = `${cn}  appels:${inf.calls - 1}  tri:${inf.triangles - 2}  ${fps.toFixed(0)} i/s`;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__ready = true;
+</script></body></html>

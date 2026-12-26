@@ -1,0 +1,180 @@
+// Tests de la simulation et des données (Node, sans navigateur) : node --test tests/sim.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CARDS, CARD_IDS, STARTER_DECK, STARTER_COLLECTION } from '../src/data/cards.js';
+import { ENEMIES } from '../src/data/enemies.js';
+import { ZONES, COLS, ROWS, expandPath, makeWave, waveSummary } from '../src/data/zones.js';
+import { UPGRADES, SECRETS, metaFromSave, deckSize } from '../src/data/meta.js';
+import { Sim, mulberry } from '../src/sim.js';
+import { playRun, botPrep } from '../src/bot.js';
+import { defaultSave } from '../src/save.js';
+
+const Z = ZONES[0];
+const mk = (o = {}) => new Sim({ zone: Z, deck: [...STARTER_DECK], seed: 42, ...o });
+
+test('contenu : 30+ cartes, 10+ ennemis, 3 boss, 4 zones', () => {
+  assert.ok(CARD_IDS.length >= 30, 'cartes : ' + CARD_IDS.length);
+  const foes = Object.values(ENEMIES);
+  assert.ok(foes.filter((e) => !e.boss).length >= 10);
+  assert.equal(foes.filter((e) => e.boss).length, 3);
+  assert.equal(ZONES.length, 4);
+});
+
+test('cartes : données complètes et cohérentes', () => {
+  for (const id of CARD_IDS) {
+    const c = CARDS[id];
+    assert.ok(c.name && c.text && c.type, id);
+    assert.ok(['tourelle', 'piege', 'creature', 'rituel'].includes(c.type), id);
+    assert.ok(Number.isInteger(c.cost) && c.cost >= 0 && c.cost <= 6, id + ' coût');
+    assert.ok(Array.isArray(c.tags), id);
+    if (c.type === 'creature') assert.ok(c.hp > 0, id + ' vie');
+    if (c.type === 'piege') assert.ok(c.uses > 0, id + ' usages');
+    if (c.type === 'rituel') assert.ok(['zone', 'unite', 'tourelle', 'aucune'].includes(c.target), id + ' cible');
+  }
+  for (const id of [...STARTER_DECK, ...STARTER_COLLECTION]) assert.ok(CARDS[id], 'carte de départ inconnue : ' + id);
+  for (const id of STARTER_DECK) assert.ok(STARTER_COLLECTION.includes(id));
+});
+
+test('zones : chemins contigus, dans le plateau, arrivant à la cabane', () => {
+  for (const z of ZONES) {
+    let end = null;
+    for (const way of z.paths) {
+      const cells = expandPath(way);
+      for (let i = 0; i < cells.length; i++) {
+        const [c, r] = cells[i];
+        assert.ok(c >= 0 && c < COLS && r >= 0 && r < ROWS, z.id + ' hors plateau');
+        if (i) assert.equal(Math.abs(c - cells[i - 1][0]) + Math.abs(r - cells[i - 1][1]), 1, z.id + ' chemin non contigu');
+        assert.ok(!z.blocks.some(([bc, br]) => bc === c && br === r), z.id + ' décor sur le chemin ' + c + ',' + r);
+      }
+      const last = cells[cells.length - 1].join(',');
+      if (end) assert.equal(last, end, z.id + ' : tous les chemins mènent à la même cabane'); else end = last;
+      assert.ok(cells.length >= 10, z.id + ' chemin trop court');
+    }
+    const sim = new Sim({ zone: z, deck: [...STARTER_DECK], seed: 1 });
+    const free = sim.grid.flat().filter((c) => c.type === 'libre').length;
+    assert.ok(free >= 20, z.id + ' : assez de cases pour les tourelles (' + free + ')');
+    for (const [id] of z.pool) assert.ok(ENEMIES[id], z.id + ' ennemi inconnu ' + id);
+    assert.ok(ENEMIES[z.boss].boss);
+  }
+});
+
+test('vagues : chaque vague a des machines, la dernière a un boss, le budget grandit', () => {
+  for (const z of ZONES) {
+    let prev = 0;
+    for (let w = 0; w < z.waves; w++) {
+      const wave = makeWave(z, w, mulberry(w + 5));
+      assert.ok(wave.groups.length > 0, z.id + ' vague vide ' + w);
+      for (const g of wave.groups) { assert.ok(ENEMIES[g.type]); assert.ok(g.count >= 1); assert.ok(g.path < z.paths.length); }
+      assert.ok(waveSummary(wave).length > 0);
+      if (w === z.waves - 1) assert.ok(wave.boss, z.id + ' : boss final');
+      if (!wave.boss) { assert.ok(wave.budget > prev, z.id + ' budget croissant'); prev = wave.budget; }
+    }
+  }
+});
+
+test('pose : tourelle hors chemin, piège et créature sur le chemin, coût payé', () => {
+  const sim = mk({ noShuffle: true, deck: ['chien', 'machoires', 'cloueuse', 'cloueuse', 'cloueuse'] });
+  const i = sim.hand.indexOf('cloueuse');
+  assert.ok(sim.whyNot('cloueuse', { c: 1, r: 1 }), 'refusée sur le chemin');
+  assert.equal(sim.whyNot('cloueuse', { c: 2, r: 3 }), null);
+  const b = sim.braise;
+  assert.ok(sim.playCard(i, { c: 2, r: 3 }).ok);
+  assert.equal(sim.braise, b - CARDS.cloueuse.cost);
+  assert.equal(sim.units.length, 1);
+  assert.ok(sim.whyNot('cloueuse', { c: 2, r: 3 }), 'case occupée');
+  assert.ok(sim.whyNot('machoires', { c: 0, r: 5 }), 'piège refusé hors chemin');
+  assert.equal(sim.whyNot('machoires', { c: 1, r: 1 }), null);
+  assert.equal(sim.discard.length, 1);
+});
+
+test('sacrifice : rend des braises, la chèvre en rend plus et fait piocher', () => {
+  const sim = mk({ noShuffle: true, deck: ['mortier', 'mortier', 'mortier', 'chevre', 'cloueuse', 'cloueuse', 'cloueuse', 'cloueuse'] });
+  sim.braise = 10;
+  sim.playCard(sim.hand.indexOf('chevre'), { c: 1, r: 1 });
+  const u = sim.units[0]; const b = sim.braise; const h = sim.hand.length;
+  assert.ok(sim.sacrifice(u));
+  assert.equal(sim.braise, b + 3);
+  assert.equal(sim.hand.length, h + 1);
+  assert.equal(sim.units.length, 0);
+  assert.equal(sim.cell(1, 1).unit, null);
+});
+
+test('vague : les machines avancent, fuient, et soufflent la flamme', () => {
+  const sim = mk({ waveOverride: () => ({ index: 0, groups: [{ type: 'tique', count: 2, gap: 0.5, delay: 0, path: 0 }] }) });
+  sim.startWave();
+  for (let i = 0; i < 2000 && sim.phase === 'vague'; i++) sim.update(0.05);
+  assert.equal(sim.flame, sim.flameMax - 2);
+  assert.equal(sim.stats.leaks, 2);
+});
+
+test('défaite : flamme à zéro → tout le sac est perdu', () => {
+  const sim = mk({ meta: { flameMax: 1 }, waveOverride: () => ({ index: 0, groups: [{ type: 'tique', count: 1, gap: 1, delay: 0, path: 0 }] }) });
+  sim.bag.ferraille = 100; sim.bag.cards.push('orgue');
+  sim.startWave();
+  for (let i = 0; i < 2000 && !sim.outcome; i++) sim.update(0.05);
+  assert.equal(sim.outcome, 'perdu');
+  assert.equal(sim.result.ferraille, 0);
+  assert.deepEqual(sim.result.cards, []);
+});
+
+test('extraction : partir applique la prime de veillée', () => {
+  const sim = mk({ noRewards: true, waveOverride: (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 3, gap: 1, delay: 0, path: 0 }] } : null) });
+  botPrep(sim);
+  sim.startWave();
+  for (let i = 0; i < 4000 && sim.phase === 'vague'; i++) sim.update(0.05);
+  assert.equal(sim.phase, 'choix');
+  const raw = sim.bag.ferraille;
+  assert.ok(raw >= 3);
+  sim.leave();
+  assert.equal(sim.outcome, 'parti');
+  assert.equal(sim.result.ferraille, Math.round(raw * 1.12));
+});
+
+test('synergie : le feu fait double dégât sur une machine huilée', () => {
+  const sim = mk();
+  sim.phase = 'vague';
+  const a = sim.spawn('blinde', 0, 3), b = sim.spawn('blinde', 0, 3);
+  sim.apply(b, { oil: 5 });
+  const da = sim.damage(a, 20, { kind: 'rituel', fire: true });
+  const db = sim.damage(b, 20, { kind: 'rituel', fire: true });
+  assert.ok(db > da * 1.8, `huilée ${db} contre ${da}`);
+  assert.ok(b.st.burn > 0, 'la machine huilée s\'enflamme');
+});
+
+test('synergie : la rouille annule l\'armure, la lanterne étend la portée', () => {
+  const sim = mk();
+  sim.phase = 'vague';
+  const a = sim.spawn('blinde', 0, 3);
+  const d1 = sim.damage(a, 6, { kind: 'tir' });
+  sim.apply(a, { rust: 5 });
+  const d2 = sim.damage(a, 6, { kind: 'tir' });
+  assert.ok(d2 > d1 * 2);
+  sim.phase = 'prep'; sim.braise = 20; sim.hand = ['cloueuse', 'lanterne'];
+  sim.playCard(0, { c: 2, r: 3 });
+  const t = sim.units[0]; const r0 = sim.unitRange(t);
+  sim.playCard(0, { c: 2, r: 4 });
+  assert.ok(sim.unitRange(t) > r0);
+});
+
+test('le bot termine une veillée dans chaque zone', () => {
+  for (const z of ZONES) {
+    const r = playRun({ zone: z, deck: [...STARTER_DECK], seed: 7 }, { leaveAfter: 99 });
+    assert.ok(!r.timeout, z.id + ' : la partie se termine');
+    assert.ok(['gagne', 'perdu'].includes(r.outcome), z.id);
+    assert.ok(r.wavesCleared >= 0 && r.kills >= 0);
+    if (z === Z) assert.ok(r.kills > 0, 'le deck de départ détruit des machines dans la première zone');
+  }
+  const early = playRun({ zone: Z, deck: [...STARTER_DECK], seed: 9 }, { leaveAfter: 2 });
+  assert.ok(['parti', 'perdu'].includes(early.outcome));
+});
+
+test('méta : améliorations, secrets et sauvegarde par défaut', () => {
+  const s = defaultSave();
+  assert.equal(deckSize(s), 12);
+  assert.equal(metaFromSave(s).flameMax, 5);
+  s.upgrades.meche = 2; s.upgrades.presentoir = 1;
+  assert.equal(metaFromSave(s).flameMax, 7);
+  assert.equal(deckSize(s), 14);
+  for (const u of UPGRADES) assert.equal(u.cost.length, u.noyaux.length, u.id);
+  for (const x of SECRETS) { assert.equal(typeof x.cond(s), 'boolean'); assert.ok(x.lore.length > 40); if (x.reward.card) assert.ok(CARDS[x.reward.card], x.id); }
+});

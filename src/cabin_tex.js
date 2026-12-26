@@ -72,14 +72,11 @@ export const CTEX = {
       px(ctx, x, y, 34 + k * 92 + n, 44 + k * 66 + n, 52 + k * 18 + n); // ciel verdâtre → ocre
     }
     // versants de la vallée (V)
-    const ridge = (x) => 22 + Math.abs(x - 34) * -0.55 + 20 + Math.sin(x * 0.5) * 1.5;
     for (let x = 0; x < s; x++) {
       const far = 36 + Math.sin(x * 0.3) * 2 - Math.abs(x - 34) * 0.12;
       for (let y = far | 0; y < s; y++) px(ctx, x, y, 44, 52, 50);
-      const h = Math.max(20, Math.min(52, 64 - ridge(x)));
       const top = x < 34 ? 24 + x * 0.75 : 24 + (64 - x) * 0.85;
       for (let y = top | 0; y < s; y++) { const n = (r() - 0.5) * 8; px(ctx, x, y, 22 + n, 30 + n, 24 + n); }
-      void h;
     }
     // rivière + sapins
     for (let y = 48; y < 62; y++) { const x = 34 + Math.sin(y * 0.7) * 2; px(ctx, x, y, 96, 120, 126); px(ctx, x + 1, y, 70, 92, 100); }

@@ -68,7 +68,7 @@ try {
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   const errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push('console : ' + m.text()); });
+  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`console (${m.type()}) : ${m.text()}`); });
   page.on('pageerror', e => errors.push('exception : ' + e.message));
   await page.goto(base + '/__audio_test__.html');
   await page.waitForFunction(() => !!window.audio, null, { timeout: 10000 });
@@ -132,13 +132,13 @@ try {
     const { audio, probe, sleep } = window, out = [];
     for (const name of list) {
       // silence complet d'abord : plus aucune voix, queue de réverbe retombée
-      for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > FLOOR) && w < 4000; w += 30) await sleep(30);
+      for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > FLOOR) && w < 4000; w += 20) await sleep(20);
       const pre = probe.read(60).tail, t0 = performance.now();
       audio.sfx(name);
       let peak = 0, rms = 0, dur = 0;
       for (;;) {
-        await sleep(30);
-        const el = performance.now() - t0, m = probe.read(Math.min(el, 90));
+        await sleep(20);
+        const el = performance.now() - t0, m = probe.read(Math.min(el, 70));
         peak = Math.max(peak, m.peak); rms = Math.max(rms, m.rms);
         if (m.tail > FLOOR) dur = el;
         if ((el > 60 && audio._debugStats().voices === 0 && m.tail < FLOOR) || el > 6000) break;
@@ -169,6 +169,9 @@ try {
     for (let i = 0; i < 50; i++) audio.sfx('shot_nail');               // même instant : un seul doit partir
     const spam = audio._debugStats().voices;
     await sleep(300);
+    let voiceRms = 0;                                                    // huit « caractères » de dialogue
+    for (let s = 0; s < 8; s++) { audio.voice(s * 7 + 1); await sleep(75); voiceRms = Math.max(voiceRms, probe.read(80).rms); }
+    await sleep(200);
     let maxVoices = 0;
     for (let k = 0; k < 2; k++) {                                       // tout d'un coup : la polyphonie doit plafonner
       for (const n of list) audio.sfx(n, { pan: Math.random() * 2 - 1 });
@@ -177,8 +180,6 @@ try {
     }
     for (let w = 0; w < 1200; w += 100) { await sleep(100); probe.read(120); }
     const burst = probe.peak;
-    let voiceRms = 0;
-    for (let s = 0; s < 8; s++) { audio.voice(s * 7 + 1); await sleep(75); voiceRms = Math.max(voiceRms, probe.read(80).rms); }
     return { spam, maxVoices, burst, voiceRms };
   }, SFX);
   if (rob.spam > 2) fail(`anti-spam inefficace : ${rob.spam} voix pour 50 appels simultanés`); else ok('anti-spam : 50 appels simultanés → 1 voix');
@@ -221,7 +222,7 @@ try {
   if (!mus.suspended || !mus.resumed) fail('suspend()/resume() ne changent pas `ready`'); else ok('suspend() / resume()');
   if (!(mus.peak < 1)) fail(`un échantillon atteint |1.0| (crête ${mus.peak})`); else ok(`crête maximale sur tout le test : ${mus.peak.toFixed(3)} (< 1.0)`);
 
-  if (errors.length) fail('erreurs dans la page :\n      ' + errors.join('\n      ')); else ok('aucune exception ni erreur console');
+  if (errors.length) fail('erreurs dans la page :\n      ' + errors.join('\n      ')); else ok('aucune exception, erreur ni avertissement console');
 } catch (e) {
   fail('le test a planté : ' + (e && e.stack || e));
 } finally {
