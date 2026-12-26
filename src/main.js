@@ -97,8 +97,38 @@ class Game {
     requestAnimationFrame((n) => { this.last = n; this.loop(n); });
     document.getElementById('boot').classList.add('out');
     setTimeout(() => document.getElementById('boot').remove(), 900);
-    this.title();
     window.__game = this; // pour les tests et la console
+    const q = new URLSearchParams(location.search);
+    if (q.get('run')) this.devRun(q); else this.title();
+  }
+  /** Mode de test : ?run=clairiere&auto=1&deck=full&speed=2&wave=5 — saute le titre, le bot peut jouer à ta place. */
+  async devRun(q) {
+    this.save = JSON.parse(JSON.stringify(this.save)); this.persist = () => {}; // ne touche pas à la vraie sauvegarde
+    this.save.tutorial = 1;
+    if (q.get('deck')) {
+      const sets = { mid: ['cloueuse', 'cloueuse', 'mortier', 'guetteur', 'cracheur', 'lancebraise', 'bobine', 'machoires', 'pieux', 'chien', 'golem', 'allumette', 'lanterne', 'harpon'], late: ['cloueuse', 'guetteur', 'guetteur', 'rouilleur', 'lancebraise', 'bobine', 'paratonnerre', 'orgue', 'harpon', 'ruche', 'alambic', 'soufflet', 'golem', 'ours', 'glyphe', 'cloche', 'lanterne', 'cracheur'] };
+      this.save.deck = sets[q.get('deck')] || q.get('deck').split(',');
+      for (const id of this.save.deck) this.save.collection[id] = 1;
+    }
+    if (q.get('rich')) { this.save.ferraille = 2000; this.save.noyaux = 9; for (const z of ['clairiere', 'marais', 'col']) this.save.zones[z] = { best: 9, cleared: true, runs: 3 }; this.save.stats.extracted = 6; this.save.upgrades = { meche: 2, tisonnier: 1, foyer: 2 }; }
+    if (q.get('run') === 'hub') { this.hub.open(); return; }
+    this.startRun(q.get('run'));
+    const sim = this.run.sim;
+    if (q.get('speed')) this.speed = Number(q.get('speed'));
+    if (q.get('wave')) { sim.wave = Number(q.get('wave')); sim.wavesCleared = sim.wave; sim.braise += sim.wave * 4; sim.nextWave = sim._makeWave(sim.wave); }
+    if (q.get('auto')) {
+      const { botPrep, botWave } = await import('./bot.js');
+      const r = this.run;
+      const tick = () => {
+        if (this.run !== r) return;
+        if (sim.phase === 'prep') { botPrep(sim); sim.startWave(); }
+        else if (sim.phase === 'vague') botWave(sim);
+        else if (sim.phase === 'recompense') { this.ui.closeModal(); sim.pickReward(0); }
+        else if (sim.phase === 'choix') { this.ui.closeModal(); sim.stay(); }
+        setTimeout(tick, 400);
+      };
+      tick();
+    }
   }
   firstGesture() {
     if (this._gest) return; this._gest = true;
@@ -121,6 +151,8 @@ class Game {
     this.psx.resize(w, hh);
     this.camera.aspect = w / hh; this.camera.updateProjectionMatrix();
     this.portrait = w / hh < 0.85;
+    const cw = Math.round(Math.max(hh < 480 ? 64 : 74, Math.min(132, w * 0.085, hh * 0.155)));
+    document.documentElement.style.setProperty('--cw', cw + 'px'); document.documentElement.style.setProperty('--ch', Math.round(cw * 1.41) + 'px');
     if (this.cam.name) this.setCam(this.cam.name, true);
     if (this.ui) this.ui.relayout();
     if (this.run) this.run.view.setQuality(this.psx.lowH, this.camera.fov);
@@ -132,6 +164,7 @@ class Game {
     if (name === 'jeu') return this.fitBoard();
     if (name === 'hote') return a < 0.85 ? { pos: [0, 8.2, 13], tgt: [0, 5.2, -8], fov: 58 } : { pos: [0, 7.2, 9.5], tgt: [0, 5.6, -8], fov: 50 };
     if (name === 'large') return a < 0.85 ? { pos: [4, 12, 24], tgt: [0, 3.5, -4], fov: 62 } : { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
+    if (name === 'titre') return a < 0.85 ? { pos: [1.5, 9.5, 17], tgt: [0, 4.6, -8], fov: 58 } : { pos: [4, 7.6, 11.5], tgt: [-5.5, 4.4, -8], fov: 50 };
     const hs = this.cabin.hotspots && this.cabin.hotspots[name];
     if (hs) return { pos: hs.cam.toArray(), tgt: hs.target.toArray(), fov: a < 0.85 ? 62 : 50 };
     return { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
@@ -140,15 +173,17 @@ class Game {
     const p = this.camPreset(name); const c = this.cam;
     c.name = name; c.k = k;
     c.gpos.fromArray(p.pos); c.gtgt.fromArray(p.tgt); c.gfov = p.fov;
+    const hs = this.cabin.hotspots && this.cabin.hotspots[name];
+    if (hs && name !== 'table') setLight(5, (p.pos[0] + hs.pos.x) / 2, (p.pos[1] + hs.pos.y) / 2 + 2, (p.pos[2] + hs.pos.z) / 2, 0xffc890, 0.85, 26); else setLight(5, 0, 0, 0, 0x000000, 0, 1);
     if (instant) { c.pos.copy(c.gpos); c.tgt.copy(c.gtgt); c.fov = c.gfov; }
   }
   /** Cadre la maquette dans la zone libre de l'écran, quel que soit le format. */
   fitBoard() {
     const a = this.camera.aspect; const H = innerHeight, W = innerWidth;
-    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 10.5, 11.5], tgt: [0, 0, -0.8], fov: 48 };
+    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 10.5, 11.5], tgt: [0, 0, -0.8], fov: 50 };
     const cs = getComputedStyle(document.documentElement);
     const ch = parseFloat(cs.getPropertyValue('--ch')) || 134;
-    const topPx = a < 0.85 ? 96 : 50, botPx = ch + (a < 0.85 ? 40 : 14);
+    const topPx = a < 0.85 ? 92 : 50, botPx = ch + (a < 0.85 ? 70 : 14);
     const nT = 1 - (2 * topPx) / H, nB = -1 + (2 * botPx) / H, nL = -0.97, nR = 0.97;
     const cam = this.fitCam; cam.aspect = a; cam.fov = base.fov; cam.updateProjectionMatrix();
     const tgt = new THREE.Vector3().fromArray(base.tgt); const dir = new THREE.Vector3().fromArray(base.pos).sub(tgt); const dist = dir.length(); dir.normalize();
@@ -219,7 +254,8 @@ class Game {
   // ------------------------------------------------------------------ titre
   title() {
     this.state = 'title';
-    this.setCam('large', true);
+    if (this.fond) this.fond.ecran('titre', 0.8);
+    this.setCam('titre', true);
     this.cabin.host.setMood('calme');
     const has = this.save.tutorial > 0;
     this.ui.screen(`<div class="title">
@@ -233,14 +269,42 @@ class Game {
       <div class="foot">Tower defense · cartes · extraction — joue au casque, dans le noir.</div>
     </div>`, {
       play: () => this.startFromTitle(),
-      options: () => this.hub.options(() => this.title()),
-      credits: () => this.hub.credits(() => this.title()),
+      options: () => { this.fond && this.fond.ecran('options', 0.8); this.hub.options(() => this.title()); },
+      credits: () => { this.fond && this.fond.ecran('options', 0.8); this.hub.credits(() => this.title()); },
     }, 'dim');
     this.audio.music('title');
+    this.titleBg();
+  }
+  /** Fond de l'écran-titre : braises sous la cendre, fabriqué avec le labo « Fonds d'accueil ». */
+  async titleBg() {
+    if (this.fond || this._fondBusy) return;
+    this._fondBusy = true;
+    try {
+      const { creerFond } = await import('./fond-accueil.mjs');
+      const cv = document.getElementById('titlebg');
+      cv.style.display = 'block'; cv.style.opacity = '0';
+      const fond = creerFond(cv, { finesse: 0.6 });
+      fond.regler({ equilibre: -0.42, contraste: 1.35, vignette: 0.8, vitesse: 0.22 });
+      fond.suivre('.title .btn'); fond.texte('.title h1, .title .menu');
+      this.fond = fond;
+      requestAnimationFrame(() => { cv.style.opacity = ''; });
+      if (this.state !== 'title') this.titleBgOff(true);
+    } catch (e) { console.warn('fond du titre indisponible', e); }
+    this._fondBusy = false;
+  }
+  async titleBgOff(instant) {
+    const f = this.fond; if (!f) return;
+    this.fond = null;
+    const cv = document.getElementById('titlebg');
+    if (!instant) { try { await Promise.race([f.jouer(), wait(1800)]); } catch (e) { /* tant pis */ } }
+    cv.style.opacity = '0';
+    setTimeout(() => { try { f.detruire(); } catch (e) { /* rien */ } cv.style.display = 'none'; cv.style.opacity = ''; }, instant ? 0 : 350);
   }
   async startFromTitle() {
     this.firstGesture();
+    this.audio.sfx('match_strike', { vol: 0.5 });
     this.ui.closeScreen();
+    await this.titleBgOff();
     if (this.save.tutorial === 0) { await this.intro(); this.startRun('clairiere', { tutorial: true }); } else this.hub.open();
   }
   async intro() {
@@ -296,12 +360,14 @@ class Game {
     this.state = 'run'; this.speed = this.save.options.speed || 1; this.paused = false;
     // lumière propre à la maquette (index 4) : elle luit doucement, comme par magie
     const acc = new THREE.Color(zone.palette.accent).lerp(new THREE.Color(0xffd0a0), 0.45);
-    setLight(4, 0, 4.2, 0.5, acc, 0.62, 12.5);
+    setLight(4, 0, 4.6, 0.8, acc, 0.95, 13.5);
     G.uAmbient.value.setRGB(...zone.palette.amb);
     this.ui.closeScreen(); this.ui.closeModal();
     this.ui.show('hud', 'hand', 'actions'); this.ui.select(-1); this.ui._handKey = ''; this.ui._hudKey = ''; this.ui._actKey = '';
     this.setCam('jeu', !tutorial, 1.8);
     this.cabin.candle.setLit(true); this.cabin.candle.setLevel(1); this.cabin.host.eyes(1); this.cabin.host.setMood('calme'); this.cabin.host.visible(true);
+    if (this.cabin.host.lean) this.cabin.host.lean(1);
+    if (this.cabin.setLoot) this.cabin.setLoot(0.15);
     this.audio.music('prep'); this.audio.setIntensity(0);
     this.psx.postUniforms.uDesat.value = 0; this.psx.postUniforms.uPulse.value = 0;
     save.stats.runs++; this.persist();
@@ -311,6 +377,8 @@ class Game {
     const r = this.run; if (!r) return;
     r.view.dispose(); r.board.dispose();
     this.run = null;
+    if (this.cabin.host.lean) this.cabin.host.lean(0);
+    if (this.cabin.setLoot) this.cabin.setLoot(0.3);
     setLight(4, 0, 0, 0, 0x000000, 0, 1);
     G.uAmbient.value.copy(this.baseAmbient);
     this.psx.postUniforms.uPulse.value = 0;
@@ -323,7 +391,7 @@ class Game {
     const line = pickLine(key); if (!line) return false;
     this.barkT = this.t;
     if (mood) this.cabin.host.setMood(mood);
-    this.ui.say(line, { hold: Math.max(1800, line.length * 60) });
+    this.ui.say(line, { hold: Math.max(1800, line.length * 60), bark: !!this.run });
     return true;
   }
 
@@ -348,6 +416,7 @@ class Game {
     else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…'); } else ui.setWaveBox(null);
     // bougie et danger
     this.cabin.candle.setLevel(sim.flame / sim.flameMax);
+    if (this.cabin.setLoot) this.cabin.setLoot(Math.min(1, 0.15 + r.shownBag / 260));
     const low = sim.flame <= 1 && (sim.phase === 'vague' || sim.phase === 'prep');
     this.psx.postUniforms.uPulse.value = low ? 0.55 + 0.45 * Math.sin(this.t * 5) : 0;
     if (low && sim.phase === 'vague') { r.hbT -= dt; if (r.hbT <= 0) { r.hbT = 0.85; this.audio.sfx('heartbeat'); } }
@@ -485,7 +554,7 @@ class Game {
       case 'draw': A.sfx('card_draw'); break;
       case 'refus': this.ui.toast(ev.why); A.sfx('card_invalid'); break;
       case 'wave_start': {
-        A.sfx('bell'); host.gesture('cloche');
+        A.sfx('bell'); host.gesture('cloche'); if (this.cabin.ringBell) this.cabin.ringBell();
         const boss = ev.boss;
         this.ui.banner(boss ? ENEMIES[boss].name : 'Vague ' + (sim.wave + 1), boss ? 'Il arrive.' : pickLine('bell'), boss ? 'boss' : '');
         A.music(boss ? 'boss' : 'wave');
@@ -628,7 +697,7 @@ class Game {
     this.ui.say(T.place, { hold: 60000 });
     if (!await until(() => sim.units.some((u) => u.kind === 'tourelle'))) return;
     r.tuto.step = 1; this.audio.sfx('reward', { vol: 0.5 });
-    sim.hand.push('machoires'); // le Cirier glisse un piège
+    if (!sim.hand.includes('machoires')) sim.hand.push('machoires'); // le Cirier glisse un piège
     this.cabin.host.gesture('donner');
     this.ui.say(T.trap, { hold: 60000 });
     if (!await until(() => sim.units.some((u) => u.kind === 'piege') || sim.phase !== 'prep')) return;

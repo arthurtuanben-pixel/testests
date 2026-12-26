@@ -360,7 +360,7 @@ export class PSXRenderer {
     const aspect = this.width / this.height;
     const budget = this.resH * this.resH * (16 / 9);
     let lh = Math.sqrt(budget / aspect);
-    lh = Math.min(lh, this.resH * 2.2);
+    if (lh * aspect < this.resH * 1.05) lh = (this.resH * 1.05) / aspect; // portrait : garde assez de pixels en largeur
     const lw = lh * aspect;
     this.lowW = Math.max(64, Math.round(lw)); this.lowH = Math.max(64, Math.round(lh));
     this.rt.setSize(this.lowW, this.lowH);

@@ -49,6 +49,14 @@ export class Board {
         tg.box(0.98, BOARD_Y, 0.98, { by: 0, x, z: zz, color: alt ? pal.ground : pal.ground2, color2: shade(pal.ground2, 0.45), jitter: 0.07 });
       }
     }
+    // chevrons discrets : le sens de marche des machines
+    const seen = new Set();
+    for (const p of sim.paths) for (let i = 1; i < p.cells.length - 1; i++) {
+      const [c, r] = p.cells[i]; const k = c + r * COLS; if (seen.has(k)) continue; seen.add(k);
+      const [c2, r2] = p.cells[i + 1];
+      const ch = new THREE.ConeGeometry(0.17, 0.3, 3); ch.rotateX(Math.PI / 2); ch.scale(1, 0.05, 1); // pointe vers +Z, à plat
+      pg.add(ch, { x: cellX(c), y: BOARD_Y - 0.05, z: cellZ(r), ry: Math.atan2(c2 - c, r2 - r), color: shade(pal.path, 1.32), jitter: 0 });
+    }
     const groundTex = z.decor.ground === 'herbe' ? TEX.grass() : TEX.dirt();
     this.group.add(new THREE.Mesh(tg.build(), psxMaterial({ map: groundTex })));
     this.group.add(new THREE.Mesh(pg.build(), psxMaterial({ map: TEX.dirt() })));

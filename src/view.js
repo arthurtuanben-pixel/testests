@@ -113,6 +113,7 @@ export class View {
     const v = { g, u, mats: g.userData.mats, born: instant ? -9 : this.t, aim: g.rotation.y, baseRot: g.rotation.y, flash: 0, bar: null };
     if (u.kind === 'creature') v.bar = this._bar(g, (g.userData.height || 0.8) + 0.18, this.hpFgU, 0.5);
     for (const m of v.mats) m.uniforms.uDissolve.value = instant ? 0 : 1;
+    g.scale.setScalar(1.1);
     this.group.add(g); this.units.set(u.uid, v);
     return v;
   }
@@ -365,7 +366,7 @@ export class View {
         if (u.disabled > 0) m.uniforms.uColor.value.setRGB(0.4, 0.5, 0.7); else if (u.boost > 0 || sim.minuit > 0) m.uniforms.uColor.value.setRGB(1.25, 1.1, 0.8); else m.uniforms.uColor.value.setRGB(1, 1, 1);
         if (u.burning > 0) m.uniforms.uEmissive.value.setRGB(0.5, 0.18, 0.02); else m.uniforms.uEmissive.value.setRGB(0, 0, 0);
       }
-      if (v.pop) { v.pop = Math.max(0, v.pop - dt * 3); const s = 1 + Math.sin(v.pop * Math.PI) * 0.25; v.g.scale.set(s, 1 + Math.sin(v.pop * Math.PI) * 0.4, s); }
+      if (v.pop) { v.pop = Math.max(0, v.pop - dt * 3); const s = 1.1 * (1 + Math.sin(v.pop * Math.PI) * 0.25); v.g.scale.set(s, 1.1 * (1 + Math.sin(v.pop * Math.PI) * 0.4), s); }
       if (u.disabled > 0 && Math.random() < dt * 8) P.emit(u.x + (Math.random() - 0.5) * 0.4, BOARD_Y + 0.5 + Math.random() * 0.4, u.z + (Math.random() - 0.5) * 0.4, 0, 0.6, 0, 0.3, 0.05, 0x4fe0e8, 0);
       if (u.burning > 0 && Math.random() < dt * 14) P.emit(u.x + (Math.random() - 0.5) * 0.7, BOARD_Y + 0.05, u.z + (Math.random() - 0.5) * 0.7, 0, 0.8 + Math.random(), 0, 0.5, 0.1, Math.random() < 0.5 ? 0xff7a1a : 0xffc23a, -0.5);
       v.aim = lerpAng(v.aim, u.kind === 'tourelle' || u.fire > 0 ? u.aim : v.baseRot, Math.min(1, dt * 12));
@@ -382,7 +383,7 @@ export class View {
       g.position.x += (e.x - g.position.x) * k; g.position.z += (e.z - g.position.z) * k;
       g.rotation.y = lerpAng(g.rotation.y, st.fear > 0 ? e.ang + Math.PI : e.ang, Math.min(1, dt * 8));
       const age = t - v.born;
-      const sc = Math.min(1, age / 0.35); g.scale.setScalar(sc * (e.grounded > 0 ? 0.92 : 1));
+      const sc = Math.min(1, age / 0.35); g.scale.setScalar(sc * (e.def.boss ? 1 : 1.22) * (e.grounded > 0 ? 0.92 : 1));
       if (e.fly) g.position.y += ((e.grounded > 0 ? BOARD_Y - 0.55 : BOARD_Y - 0.06) - g.position.y) * Math.min(1, dt * 6);
       v.flash = Math.max(0, v.flash - dt * 7);
       const frozen = st.frozen > 0;

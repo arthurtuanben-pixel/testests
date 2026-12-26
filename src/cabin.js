@@ -1,6 +1,17 @@
 // La cabane (décor) et l'hôte : « le Cirier ».
-// Repère : dessus de table à y=0, table centrée à l'origine, joueur côté +Z, hôte côté -Z.
-// Lumières réservées : 0 = bougie, 1 = regard de l'hôte, 2 = fenêtre (lune + éclairs).
+// Repère : 1 unité ≈ 10 cm, dessus de table à y=0, table 13×16 centrée à l'origine, joueur côté +Z, hôte côté -Z.
+// La zone x∈[-3.7,3.7], z∈[-4.7,4.7] du plateau reste vide (maquette).
+// Lumières réservées (setLight) : 0 = bougie, 1 = regard de l'hôte, 2 = fenêtre (lune + éclairs). 3,4,5 : libres pour le jeu.
+//
+// createCabin() → { group, update(t, dt), candle, host, shake(k), flashWindow(i, couleur), setSecret(id, état), hotspots,
+//                   setLoot(x), ringBell() }
+//   candle : { position (sommet de la flamme, monde), setLevel(0..1), setLit(bool, instant?), flare(x) }
+//   host   : { group, headPos, cardPos, lookAt(x,y,z), setMood(m), talk(on), gesture(nom) → durée (s), eyes(0..1),
+//              reveal(0..1), visible(bool), lean(0..1) }
+//   Bonus hors contrat : host.lean(x) = posture penchée persistante (à ~1 les braises entrent dans le cadre de la caméra
+//   de jeu) ; host.cardPos = position monde de la carte tendue pendant « donner » ; setLoot(x) = remplissage du sac
+//   (0 = pas de sac) ; ringBell() = la clochette de table tinte.
+// applyCabinAtmosphere() règle l'ambiante et le brouillard (à appeler par le jeu ; createCabin ne le fait pas).
 import { THREE, psxMaterial, G, setLight } from './psx.js';
 import { geo } from './geo.js';
 import { TEX } from './textures.js';
@@ -93,8 +104,8 @@ const K = (t, o = {}, ease) => {
 };
 const GESTURES = {
   donner: { dur: 2.5, keys: [
-    K(0.42, { r: [-4.9, 1.3, -9.3, 0.1, 0, 0], lean: 0.02 }),
-    K(0.6, { r: [-4.9, 0.92, -9.4, 0.05, 0, 0], lean: 0.02 }),
+    K(0.42, { r: [-5.6, 1.3, -9.6, 0.1, 0, 0], lean: 0.02 }),
+    K(0.6, { r: [-5.6, 0.92, -9.7, 0.05, 0, 0], lean: 0.02 }),
     K(1.3, { r: [-1.9, 3.2, -5.3, 0.36, 0.2, 0], lean: 0.3, nod: 0.05 }),
     K(1.85, { r: [-1.8, 3.1, -5.0, 0.42, 0.2, 0], lean: 0.33, nod: 0.05 }),
   ] },
@@ -230,9 +241,9 @@ export function createCabin() {
       p.cyl(0.11, 0.13, 0.85, 5, { x: x + 0.38, z, y: 1.74, rz: -0.22, color: PAL.cuir, color2: 0x2a1a10 });
     }
     // pile de cartes face cachée (côté hôte)
-    p.box(1.12, 0.36, 1.62, { x: -4.9, z: -6.3, by: 0, ry: -0.1, color: PAL.blanc, color2: 0x8a7e66, jitter: 0.02 });
-    p.box(1.15, 0.04, 1.65, { x: -4.9, z: -6.3, by: 0.36, ry: -0.2, color: 0x5e2622, jitter: 0.02 });
-    p.plane(0.42, 0.42, 1, 1, { x: -4.9, z: -6.3, y: 0.405, ry: -0.2 + PI / 4, color: PAL.cireOmbre });
+    p.box(1.12, 0.36, 1.62, { x: -5.6, z: -6.6, by: 0, ry: -0.1, color: PAL.blanc, color2: 0x8a7e66, jitter: 0.02 });
+    p.box(1.15, 0.04, 1.65, { x: -5.6, z: -6.6, by: 0.36, ry: -0.2, color: 0x5e2622, jitter: 0.02 });
+    p.plane(0.42, 0.42, 1, 1, { x: -5.6, z: -6.6, y: 0.405, ry: -0.2 + PI / 4, color: PAL.cireOmbre });
     // seconde bougie, éteinte
     p.cyl(0.5, 0.36, 0.1, 7, { x: 5.3, z: 5.4, by: 0, color: FS });
     p.cyl(0.24, 0.28, 0.55, 6, { x: 5.3, z: 5.4, by: 0.1, color: PAL.cire, color2: PAL.cireOmbre });
@@ -398,10 +409,10 @@ export function createCabin() {
   halo.onBeforeRender = billboard; halo.frustumCulled = false; halo.renderOrder = 5;
   let level = 1, levelS = 1, lit = true, litK = 1, flareV = 0, shakeV = 0;
   const candle = {
-    position: V3(CX, WAX_Y + 3.8, CZ),
+    position: V3(CX, WAX_Y + 3.0, CZ),
     setLevel(x) { level = clamp(x, 0, 1); },
     setLit(on, instant) { lit = !!on; if (instant) litK = lit ? 1 : 0; },
-    flare(amount = 0.5) { flareV = Math.min(2, flareV + amount); },
+    flare(amount = 0.5) { flareV = clamp(flareV + amount, -1, 2); },   // négatif = la flamme accuse le coup
   };
 
   // ---------------- poussière : motes près de la bougie + chutes du plafond ----------------
@@ -503,7 +514,7 @@ export function createCabin() {
   const CL = 0x2e2219, CL2 = 0x0f0b0a, CLH = 0x4a3828;
   const mCloak = psxMaterial({ map: TEX.grain() });
   const mWaxy = psxMaterial({ map: TEX.grain() });
-  const HIP = V3(0, -3.0, -11.6), LEAN0 = 0.3;
+  const HIP = V3(0, -3.0, -11.6), LEAN0 = 0.3, LEAN_MAX = 0.72; // au-delà, le masque survolerait la maquette
   // --- torse
   const torso = new THREE.Group(); torso.position.copy(HIP); hostG.add(torso);
   {
@@ -653,7 +664,7 @@ export function createCabin() {
     // ---------- bougie ----------
     litK = damp(litK, lit ? 1 : 0, lit ? 5 : 10, dt);
     flareV = damp(flareV, 0, 2.5, dt); shakeV = damp(shakeV, 0, 1.5, dt); levelS = damp(levelS, level, 4, dt);
-    const h = 0.45 + 2.3 * levelS, nerv = 1 + (1 - levelS) * 1.3 + shakeV * 3.5;
+    const h = 0.4 + 1.45 * levelS, nerv = 1 + (1 - levelS) * 1.3 + shakeV * 3.5;
     const fz = Math.sin(t * 11.3) * 0.05 + Math.sin(t * 23.7 + 1.3) * 0.035 + Math.sin(t * 5.1 + 0.7) * 0.05;
     const dip = Math.pow(Math.max(0, Math.sin(t * 0.83) * Math.sin(t * 1.37 + 2)), 6) * 0.3;
     const fl = clamp(1 + (fz - dip * 0.7) * nerv, 0.3, 1.6);
@@ -733,7 +744,7 @@ export function createCabin() {
       const k0 = ks[i], k1 = ks[i + 1]; let f = clamp((gest.u - k0.t) / Math.max(1e-4, k1.t - k0.t), 0, 1);
       f = k1.ease ? k1.ease(f) : sstep(f);
       for (let j = 0; j < pose.length; j++) pose[j] = lerp(k0.p[j], k1.p[j], f);
-      for (const e of gest.ev) if (!e.done && gest.u >= e.t) { e.done = true; if (e.id === 'impact') { shake(0.3); flareV = Math.min(2, flareV + 0.25); } }
+      for (const e of gest.ev) if (!e.done && gest.u >= e.t) { e.done = true; if (e.id === 'impact') { shakeV = Math.max(shakeV, 0.35); flareV = Math.min(2, flareV + 0.25); bellRing = 0.6; } /* la table encaisse : flamme, bocaux, clochette */ }
       const u = gest.u;
       if (gest.name === 'cloche') { bellAmt = sstep((u - 0.2) / 0.2) * (1 - sstep((u - 1.5) / 0.25)); pose[5] += Math.sin(u * 40) * 0.32 * sstep((u - 0.4) / 0.1) * (1 - sstep((u - 1.3) / 0.15)); pose[3] += Math.sin(u * 40 + 1) * 0.08 * bellAmt; }
       if (gest.name === 'donner') cardOn = u > 0.6 && u < 2.05;
@@ -746,7 +757,7 @@ export function createCabin() {
     leanS = damp(leanS, leanUser, 2.2, dt);
     breathPh += dt * 0.95 * mood.breath;
     const br = Math.sin(breathPh), chuckle = mood.roll > 0.15 ? Math.max(0, Math.sin(t * 9)) * 0.04 : 0; // « amusé » : petit rire des épaules
-    const lean = LEAN0 + mood.lean + pose[12] + leanS * 0.36 + br * 0.012;
+    const lean = Math.min(LEAN_MAX, LEAN0 + mood.lean * (1 - 0.5 * leanS) + pose[12] + leanS * 0.26) + br * 0.012;
     torso.rotation.x = lean; torso.scale.set(1 + br * 0.012, 1 + br * 0.008, 1 + br * 0.02);
     const ca = Math.cos(lean), sa = Math.sin(lean), sh = br * 0.09 + mood.shrug + chuckle;
     neck.set(0, HIP.y + 8.3 * ca - 0.9 * sa, HIP.z + 8.3 * sa + 0.9 * ca);
@@ -789,10 +800,14 @@ export function createCabin() {
     // bras
     const drum = mood.drum * Math.pow(Math.max(0, Math.sin(t * 6.3)), 4) * 0.16, trem = mood.trem * Math.sin(t * 33) * 0.02;
     const idleTap = Math.pow(Math.max(0, Math.sin(t * 0.37 + 1)), 30) * 0.14;
-    armR.W.set(pose[0] + trem, pose[1], pose[2]); armL.W.set(pose[6] - trem, pose[7], pose[8]);
+    // penché : les mains au repos s'écartent pour rester visibles hors de l'ombre des épaules
+    const sp = clamp((lean - LEAN0) / 0.26, 0, 1);
+    const spR = sp * (1 - clamp(Math.hypot(pose[0] - REST[0], pose[1] - REST[1], pose[2] - REST[2]), 0, 1));
+    const spL = sp * (1 - clamp(Math.hypot(pose[6] - REST[6], pose[7] - REST[7], pose[8] - REST[8]), 0, 1));
+    armR.W.set(pose[0] + trem - spR * 1.0, pose[1], pose[2] + spR * 0.35); armL.W.set(pose[6] - trem + spL * 1.0, pose[7], pose[8] + spL * 0.35);
     solveArm(armR); solveArm(armL);
-    armR.hand.rotation.set(pose[3] - idleTap, pose[4], pose[5]);
-    armL.hand.rotation.set(pose[9] - drum, pose[10], pose[11]);
+    armR.hand.rotation.set(pose[3] - idleTap, pose[4] - spR * 0.25, pose[5]);
+    armL.hand.rotation.set(pose[9] - drum, pose[10] + spL * 0.25, pose[11]);
     hBell.visible = bellAmt > 0.02; if (hBell.visible) hBell.scale.setScalar(bellAmt);
     card.visible = cardOn;
     if (cardOn) { cardPos.set(0, -0.5, 3.1).applyEuler(armR.hand.rotation).add(armR.W); hostG.localToWorld(cardPos); }

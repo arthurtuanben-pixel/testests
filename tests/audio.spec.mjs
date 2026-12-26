@@ -41,6 +41,7 @@ catch { ({ chromium } = createRequire(import.meta.url)('playwright')); }
 const failures = [];
 const fail = msg => { failures.push(msg); console.error('  ✗ ' + msg); };
 const ok = msg => console.log('  ✓ ' + msg);
+const phase = name => console.log(`${name}  [${((Date.now() - started) / 1000).toFixed(1)} s]`);
 
 // --- Petit serveur statique ---
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
@@ -74,7 +75,7 @@ try {
   await page.waitForFunction(() => !!window.audio, null, { timeout: 10000 });
 
   // 1. Avant init() : tout doit être sans effet et sans erreur.
-  console.log('Avant init()');
+  phase('Avant init()');
   const before = await page.evaluate(async () => {
     const a = window.audio;
     a.setVolumes({ master: 0.5 }); a.setVolumes(); a.sfx('bell'); a.sfx('bell', { vol: 2, pitch: 0.5, pan: -1, delay: 0.1 });
@@ -88,7 +89,7 @@ try {
   else ok('tous les appels sont sans effet');
 
   // 2. init() (deux fois) + resume().
-  console.log('init()');
+  phase('init()');
   await page.evaluate(async () => { const a = window.audio; a.init(); a.init(); await a.resume(); });
   await page.waitForFunction(() => window.audio.ready === true, null, { timeout: 5000 });
   const names = await page.evaluate(() => window.audio._debugSfxNames());
@@ -127,7 +128,7 @@ try {
   });
 
   // 3. Chaque sfx, un par un, jusqu'au retour au silence.
-  console.log('Effets sonores');
+  phase('Effets sonores');
   const table = await page.evaluate(async ({ list, FLOOR }) => {
     const { audio, probe, sleep } = window, out = [];
     for (const name of list) {
@@ -160,7 +161,7 @@ try {
   }
 
   // 4. Options, nom inconnu, anti-spam, polyphonie, voix du Cirier.
-  console.log('Robustesse');
+  phase('Robustesse');
   const rob = await page.evaluate(async (list) => {
     const { audio, probe, sleep } = window;
     audio.sfx('inconnu'); audio.sfx(undefined); audio.sfx('hit', { vol: NaN, pitch: -3, pan: 9, delay: 'x' });
@@ -187,7 +188,7 @@ try {
   if (!(rob.voiceRms > SFX_RMS_MIN)) fail(`voice() sans signal (rms ${rob.voiceRms.toFixed(4)})`); else ok(`voice() audible (rms ${rob.voiceRms.toFixed(3)})`);
 
   // 5. Chaque piste ~1,5 s (wave et boss : intensité 0 puis 1), puis ambiance.
-  console.log('Musique et ambiance');
+  phase('Musique et ambiance');
   const mus = await page.evaluate(async (tracks) => {
     const { audio, probe, sleep } = window, out = [];
     for (let w = 0; w < 6000 && (probe.read(60).tail > 0.004 || audio._debugStats().voices > 0); w += 100) await sleep(100);

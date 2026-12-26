@@ -3,18 +3,20 @@
 //
 //   voix sfx ─> sfxBus ──────────────┐
 //   pistes ─> duck ─> musicBus ──────┼─> master ─> passe-bas lo-fi (9 kHz)
-//   réverbe sombre (sends post-fader)┘        ─> compresseur ─> écrêteur doux ─> sortie
+//   réverbe sombre (envois post-bus) ┘        ─> compresseur ─> écrêteur doux ─> sortie
 //
-// Avant init() tout est sans effet et sans erreur ; seuls les réglages
-// (volumes, piste, ambiance, intensité) sont mémorisés pour s'appliquer ensuite.
-// Tant que le contexte n'est pas « running », sfx() et voice() sont ignorés
-// (pas de rafale au déblocage). Les volumes 0..1 suivent une loi quadratique.
+// - Avant init() rien ne sonne et rien ne jette ; seuls les réglages (volumes, piste,
+//   ambiance, intensité) sont mémorisés et s'appliquent dès que le contexte tourne.
+// - Tant que le contexte n'est pas « running », sfx() et voice() sont ignorés
+//   (pas de rafale de sons en retard au premier geste).
+// - Volumes 0..1 en loi quadratique (gain = v²) ; duck(a) multiplie la musique par 1 − a.
+// - Musique : ordonnanceur à anticipation (setInterval 100 ms + ctx.currentTime).
 // ============================================================================
 
 const MAX_VOICES = 24;          // polyphonie sfx
 const MIN_GAP = 0.035;          // anti-mitraillette : écart minimal pour un même sfx (s)
 const XFADE = 1.5;              // fondu enchaîné des pistes (s)
-const GAPS = { explode_big: .09, enemy_die_big: .09, pod_impact: .09, boss_die: .3, coins: .25, thunder: .3 };
+const GAPS = { explode_big: 0.09, enemy_die_big: 0.09, pod_impact: 0.09, boss_die: 0.3, coins: 0.25, thunder: 0.3 };   // écarts propres aux sons lourds
 
 const vols = { master: 0.8, music: 0.7, sfx: 0.8 };
 let ctx = null, master, sfxBus, sfxRev, musicBus, duckG, analyser, noiseBuf;
@@ -99,15 +101,17 @@ function build() {
 // Briques de synthèse
 // ----------------------------------------------------------------------------
 
-// Enveloppe : attaque linéaire (≥ 3 ms), palier optionnel, décroissance exponentielle (−60 dB), retour à zéro.
+// Enveloppe : attaque linéaire (≥ 3 ms), palier optionnel, puis décroissance exponentielle qui vise −60 dB à `dur`.
+// La chute est coupée en douceur dès −40 dB (aux 2/3) pour libérer les nœuds plus tôt. Renvoie l'instant d'arrêt.
 function envAD(g, t, a, hold, dur, vol) {
   a = Math.max(a, 0.003); vol = Math.max(vol, 1e-4);
-  const end = Math.max(t + dur, t + a + hold + 0.01);
+  const top = t + a + hold, end = top + Math.max(dur - a - hold, 0.015) * 0.667;
   g.setValueAtTime(0, t);
   g.linearRampToValueAtTime(vol, t + a);
-  if (hold) g.setValueAtTime(vol, t + a + hold);
-  g.exponentialRampToValueAtTime(vol * 0.001, end);
-  g.linearRampToValueAtTime(0, end + 0.008);
+  if (hold) g.setValueAtTime(vol, top);
+  g.exponentialRampToValueAtTime(vol * 0.01, end);
+  g.linearRampToValueAtTime(0, end + 0.015);
+  return end + 0.02;
 }
 
 // Nettoyage à la fin de la source ; libère la voix sfx quand sa dernière source se tait.
@@ -120,16 +124,16 @@ function track(src, nodes, end) {
   };
 }
 
-function lfo(param, t, end, rate, depth, nodes, type = 'sine') {
+function lfo(param, t, stop, rate, depth, nodes, type = 'sine') {
   const l = ctx.createOscillator(), g = gain(depth);
   l.type = type; l.frequency.value = rate;
-  l.connect(g); g.connect(param); l.start(t); l.stop(end + 0.03);
+  l.connect(g); g.connect(param); l.start(t); l.stop(stop);
   nodes.push(l, g);
 }
 
 // Maillons optionnels : filtre lp/bp/hp (balayage vers ff2 en ft s), trémolo am:[Hz, profondeur, forme],
 // hachage aléatoire chop:[pas, plancher, proba « ouvert »].
-function shape(n, t, dur, o, nodes) {
+function shape(n, t, dur, stop, o, nodes) {
   const ft = o.lp ? 'lowpass' : o.bp ? 'bandpass' : o.hp ? 'highpass' : null;
   if (ft) {
     const fl = biquad(ft, 1000, o.q);
@@ -139,12 +143,12 @@ function shape(n, t, dur, o, nodes) {
   }
   if (o.am) {
     const m = gain(1 - o.am[1] / 2);
-    lfo(m.gain, t, t + dur, o.am[0], o.am[1] / 2, nodes, o.am[2]);
+    lfo(m.gain, t, stop, o.am[0], o.am[1] / 2, nodes, o.am[2]);
     n.connect(m); nodes.push(m); n = m;
   }
   if (o.chop) {
     const m = gain(1), [step, floor, gate] = o.chop;
-    for (let x = t; x < t + dur; x += step * rnd(0.5, 1.5))
+    for (let x = t; x < stop; x += step * rnd(0.5, 1.5))
       m.gain.setTargetAtTime(gate ? (Math.random() < gate ? 1 : floor) : rnd(floor, 1), x, 0.003);
     n.connect(m); nodes.push(m); n = m;
   }
@@ -154,27 +158,27 @@ function shape(n, t, dur, o, nodes) {
 // Oscillateur enveloppé. o : type, f2 (glissé en pt s), a, hold, det, jit:[pas, cents],
 // vib:[Hz, écart Hz], fm:[rapport, indice, durée de l'indice] + options de shape().
 function T(dest, t, f, dur, vol, o = {}) {
-  const osc = ctx.createOscillator(), g = gain(0), nodes = [osc, g], end = t + dur;
+  const osc = ctx.createOscillator(), g = gain(0), nodes = [osc, g];
+  const stop = envAD(g.gain, t, o.a ?? 0.005, o.hold || 0, dur, vol);
   osc.type = o.type || 'sine';
   osc.frequency.setValueAtTime(f, t);
   if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + (o.pt || dur));
   if (o.det) osc.detune.value = o.det;
-  if (o.jit) for (let x = t; x < end; x += o.jit[0] * rnd(0.5, 1.5)) osc.detune.setValueAtTime(rnd(-o.jit[1], o.jit[1]), x);
-  if (o.vib) lfo(osc.frequency, t, end, o.vib[0], o.vib[1], nodes);
+  if (o.jit) for (let x = t; x < stop; x += o.jit[0] * rnd(0.5, 1.5)) osc.detune.setValueAtTime(rnd(-o.jit[1], o.jit[1]), x);
+  if (o.vib) lfo(osc.frequency, t, stop, o.vib[0], o.vib[1], nodes);
   if (o.fm) {
     const m = ctx.createOscillator(), mg = gain(0), [r, idx, md = dur] = o.fm;
     const mf = Math.min(f * r, ctx.sampleRate * 0.4);            // modulateur gardé sous Nyquist
     m.frequency.value = mf;
     mg.gain.setValueAtTime(idx * mf, t);
     mg.gain.exponentialRampToValueAtTime(idx * mf * 0.01, t + md);
-    m.connect(mg); mg.connect(osc.frequency); m.start(t); m.stop(end + 0.03);
+    m.connect(mg); mg.connect(osc.frequency); m.start(t); m.stop(stop);
     nodes.push(m, mg);
   }
-  shape(osc, t, dur, o, nodes).connect(g);
-  envAD(g.gain, t, o.a ?? 0.005, o.hold || 0, dur, vol);
+  shape(osc, t, dur, stop, o, nodes).connect(g);
   g.connect(dest);
-  osc.start(t); osc.stop(end + 0.03);
-  track(osc, nodes, end);
+  osc.start(t); osc.stop(stop);
+  track(osc, nodes, stop);
 }
 
 // Bruit filtré enveloppé. Le niveau est compensé selon la bande passante : vol ≈ crête, quel que soit le filtre.
@@ -185,11 +189,11 @@ function N(dest, t, dur, vol, o = {}) {
   if (f && o.ff2) f = Math.sqrt(f * o.ff2);
   const bw = o.lp ? f * 1.2 : o.bp ? f * 1.57 / (o.q ?? 0.7) : o.hp ? ny - f : ny;
   const k = 0.58 * Math.min(8, Math.sqrt(ny / clamp(bw, 30, ny)));
-  shape(src, t, dur, o, nodes).connect(g);
-  envAD(g.gain, t, o.a ?? 0.004, o.hold || 0, dur, vol * k);
+  const stop = envAD(g.gain, t, o.a ?? 0.004, o.hold || 0, dur, vol * k);
+  shape(src, t, dur, stop, o, nodes).connect(g);
   g.connect(dest);
-  src.start(t, Math.random() * 2.5); src.stop(t + dur + 0.03);
-  track(src, nodes, t + dur);
+  src.start(t, Math.random() * 2.5); src.stop(stop);
+  track(src, nodes, stop);
 }
 
 // --- Instruments partagés par les sfx et la musique ---
@@ -628,35 +632,35 @@ function drone(P, m, vol, type = 'sine', lp = 0, wob = 0, det = 0) {
 function themeStep(P, i, t, map, full) {
   const k = i % 48, pass = Math.floor(i / 48), bar = Math.floor(k / 6), b = k % 6, m = THEME[k];
   const h = rnd(0, 0.012);                            // mécanisme un peu irrégulier
-  if (m) mbox(P.out, t + h, map(m), 0.2, 2);
-  if (m && pass % 2 === 1 && b === 4) mbox(P.out, t + h, map(m) + 12, 0.05, 1.2);     // reflet à l'octave
+  if (m) mbox(P.out, t + h, map(m), 0.27, 2);
+  if (m && pass % 2 === 1 && b === 4) mbox(P.out, t + h, map(m) + 12, 0.06, 1.2);     // reflet à l'octave
   if (pass === 0 && !full) return;
-  if (b === 0) mbox(P.out, t, map(THEME_BASS[bar]), 0.15, 2.4);
-  if (full && (b === 2 || b === 4)) for (const c of THEME_CHORD[bar]) mbox(P.out, t + rnd(0, 0.015), map(c), 0.045, 1);
+  if (b === 0) mbox(P.out, t, map(THEME_BASS[bar]), 0.19, 2.4);
+  if (full && (b === 2 || b === 4)) for (const c of THEME_CHORD[bar]) mbox(P.out, t + rnd(0, 0.015), map(c), 0.055, 1);
 }
 
 const TRACKS = {
   title: {
-    bpm: 84, div: 2, vol: 1,
+    bpm: 84, div: 2, vol: 1.4,
     start(P) { drone(P, 38, 0.1, 'sawtooth', 210, 0.07); drone(P, 38, 0.13, 'sine', 0, 0, 9); drone(P, 45, 0.04); drone(P, 50, 0.03, 'triangle', 0, 0.11); },
     step(P, i, t) { themeStep(P, i, t, m => m, i >= 48); },
   },
   ending: {
-    bpm: 72, div: 2, vol: 1.15,
+    bpm: 72, div: 2, vol: 1.5,
     start(P) { drone(P, 50, 0.06); drone(P, 57, 0.035, 'sine', 0, 0.09); drone(P, 66, 0.014, 'sine', 0, 0.17); },
     step(P, i, t) { themeStep(P, i, t, MAJ, false); },
   },
   hub: {
-    bpm: 60, div: 2, vol: 1,
+    bpm: 60, div: 2, vol: 1.35,
     start(P) { drone(P, 38, 0.13); drone(P, 38, 0.07, 'sawtooth', 170, 0.05, -7); drone(P, 45, 0.03, 'sine', 0, 0.08); drone(P, 50, 0.02, 'triangle', 0, 0.13); },
     step(P, i, t) {                                    // notes isolées, parfois absentes
       const m = i % 2 ? 0 : HUB[(i / 2) % 32];
-      if (m && Math.random() < 0.85) mbox(P.out, t + rnd(0, 0.03), m, 0.13, 2.6);
+      if (m && Math.random() < 0.85) mbox(P.out, t + rnd(0, 0.03), m, 0.17, 2.6);
       if (i % 64 === 40) pad(P.out, t, [[50, 57, 65], [46, 58, 65], [43, 55, 62], [45, 57, 61]][(i >> 6) % 4], 7, 0.03);
     },
   },
   prep: {
-    bpm: 72, div: 2, vol: 1.25,
+    bpm: 72, div: 2, vol: 1.4,
     start(P) { drone(P, 38, 0.1); drone(P, 50, 0.04, 'sawtooth', 300, 0.13); drone(P, 63, 0.01, 'sine', 0, 0.31); },
     step(P, i, t) {                                    // pouls lent, tic-tac, quelques notes
       const k = i % 32;
@@ -752,7 +756,8 @@ function ambStart(t) {
 function ambStop() {
   const a = amb; amb = null;
   fade(a.out.gain, 0, 1.5);
-  setTimeout(() => { try { a.src.stop(); } catch { /* déjà coupé */ } a.nodes.forEach(off); }, 1800);
+  a.src.onended = () => a.nodes.forEach(off);
+  a.src.stop(ctx.currentTime + 1.6);
 }
 
 function ambTick(t) {
@@ -809,6 +814,7 @@ export const audio = {
       ctx = new AC({ latencyHint: 'interactive' });
       build();
       setInterval(tick, 100);
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', tick);   // onglet caché : on planifie plus loin tout de suite
     } catch (e) {
       try { if (ctx) ctx.close(); } catch { /* rien */ }
       ctx = null;

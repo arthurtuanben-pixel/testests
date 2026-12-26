@@ -15,6 +15,7 @@ export function cardHTML(id, { level = 1, big = false, cls = '' } = {}) {
     <div class="name">${esc(c.name)}</div>
     <div class="art"><img src="${thumb('c:' + id)}" alt="" draggable="false"></div>
     <div class="type">${TYPE_NAMES[c.type]}</div>
+    <div class="kw">${c.tags.slice(0, 2).map((t) => TAG_NAMES[t] || t).join(' · ')}</div>
     <div class="txt">${esc(c.text)}</div>
   </div>`;
 }
@@ -67,7 +68,8 @@ export class UI {
     if (key === this._hudKey) return;
     const prev = this._hud || {}; this._hud = s; this._hudKey = key;
     let fl = '';
-    for (let i = 0; i < s.flameMax; i++) fl += `<i class="ico flamme ${i < s.flame ? '' : 'off'}"></i>`;
+    if (s.flameMax > 6 || (innerWidth < 520 && s.flameMax > 5)) fl = `<i class="ico flamme"></i>${s.flame}<small>/${s.flameMax}</small>`;
+    else for (let i = 0; i < s.flameMax; i++) fl += `<i class="ico flamme ${i < s.flame ? '' : 'off'}"></i>`;
     const total = Math.round(s.bag * s.mult);
     this.el.hud.innerHTML = `
       <div class="hud-g">
@@ -75,10 +77,10 @@ export class UI {
         <div class="pill" id="p-braise" data-tip="<b>Braises</b>Elles paient tes cartes. Tu en reçois à chaque vague."><i class="ico braise"></i>${s.braise}</div>
       </div>
       <div class="hud-g" style="justify-content:center">
-        <div class="pill" data-tip="<b>Vague</b>${esc(s.zoneName)}. Tiens jusqu'à la dernière vague pour tout emporter.">Vague ${Math.min(s.wave + 1, s.waves)}<small>/ ${s.waves}</small></div>
+        <div class="pill" data-tip="<b>Vague</b>${esc(s.zoneName)}. Tiens jusqu'à la dernière vague pour tout emporter."><span class="wideonly">Vague&nbsp;</span><span class="narrow">V&nbsp;</span>${Math.min(s.wave + 1, s.waves)}<small>/${s.waves}</small></div>
       </div>
       <div class="hud-g" style="justify-content:flex-end">
-        <div class="pill" id="p-bag" data-tip="<b>Ton sac</b>${s.bag} de ferraille ramassée × ${s.mult.toFixed(2).replace('.', ',')} si tu repars vivant.${s.noyaux ? '<br>' + s.noyaux + ' noyau(x).' : ''}${s.cards ? '<br>' + s.cards + ' carte(s) trouvée(s).' : ''}<br>Si la flamme meurt, le Cirier garde tout."><i class="ico fer"></i>${total}<small>×${s.mult.toFixed(2).replace('.', ',')}</small>${s.noyaux ? `<i class="ico noyau" style="margin-left:6px"></i>${s.noyaux}` : ''}</div>
+        <div class="pill" id="p-bag" data-tip="<b>Ton sac</b>${s.bag} de ferraille ramassée × ${s.mult.toFixed(2).replace('.', ',')} si tu repars vivant.${s.noyaux ? '<br>' + s.noyaux + ' noyau(x).' : ''}${s.cards ? '<br>' + s.cards + ' carte(s) trouvée(s).' : ''}<br>Si la flamme meurt, le Cirier garde tout."><i class="ico fer"></i>${total}<small class="wideonly">×${s.mult.toFixed(2).replace('.', ',')}</small>${s.noyaux ? `<i class="ico noyau" style="margin-left:6px"></i>${s.noyaux}` : ''}</div>
         <div class="pill btnlike" id="p-speed" data-act="speed">${s.speed === 2 ? '▶▶' : s.speed === 0 ? '❚❚' : '▶'}</div>
         <div class="pill btnlike" id="p-menu" data-act="menu">☰</div>
       </div>`;
@@ -193,7 +195,7 @@ export class UI {
   say(lines, opts = {}) {
     if (typeof lines === 'string') lines = [lines];
     const token = ++this.dlgToken; const el = this.el.dlg; const block = !!opts.block;
-    this.show('dlg'); el.classList.toggle('block', block);
+    this.show('dlg'); el.classList.toggle('block', block); el.classList.toggle('bark', !block && !!opts.bark);
     this.k.onTalk && this.k.onTalk(true);
     return new Promise((resolve) => {
       let li = 0;
