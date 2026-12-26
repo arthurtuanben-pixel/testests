@@ -80,13 +80,15 @@ export function makeThumbs(renderer, list) {
   for (const it of list) {
     const g = it.group; tScene.add(g);
     g.rotation.y = it.ry ?? -0.55;
+    // boucliers et ombres au sol masqués : on veut voir la machine, pas sa bulle
+    for (const k of ['shield', 'shadow']) { const o = g.userData[k]; if (o && o.parent) o.parent.remove(o); }
+    if (g.userData.anim) { try { g.userData.anim(0.4, { aim: 0, fire: 0, moving: false, stun: 0, hp: 1, active: true }, 0.016); g.userData.anim(0.42, { aim: 0, fire: 0, moving: false, stun: 0, hp: 1, active: true }, 0.016); } catch (e) { /* tant pis */ } }
     g.updateMatrixWorld(true);
     box.setFromObject(g); box.getCenter(c); box.getSize(sz);
     const rad = Math.max(sz.x, sz.y, sz.z, 0.16) * 0.5;
     const dist = rad / Math.tan((30 * Math.PI) / 360) * (it.zoom || 1.12);
     tCam.position.set(c.x + 0, c.y + dist * 0.42, c.z + dist * 0.92);
     tCam.lookAt(c);
-    if (g.userData.anim) { try { g.userData.anim(0.4, { aim: 0, fire: 0, moving: false, stun: 0, hp: 1, active: true }, 0.016); } catch (e) { /* tant pis */ } }
     renderer.setRenderTarget(tRT); renderer.clear(); renderer.render(tScene, tCam);
     renderer.readRenderTargetPixels(tRT, 0, 0, S, S, buf);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {

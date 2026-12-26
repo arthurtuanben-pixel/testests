@@ -1,5 +1,5 @@
 // Sauvegarde locale (localStorage) : progression entre les veillées et options.
-import { STARTER_COLLECTION, STARTER_DECK } from './data/cards.js';
+import { CARDS, STARTER_COLLECTION, STARTER_DECK } from './data/cards.js';
 
 const KEY = 'cire-ferraille-v1';
 
@@ -17,7 +17,7 @@ export function defaultSave() {
     stats: { runs: 0, extracted: 0, lost: 0, kills: 0, bestHaul: 0, streak: 0, totalFerraille: 0 },
     tutorial: 0,             // 0 : jamais joué, 1 : première veillée faite
     ending: false,
-    options: { master: 0.8, music: 0.6, sfx: 0.9, crt: 0.7, dither: 1, res: 300, shake: 1, speed: 1, fullHand: true },
+    options: { master: 0.8, music: 0.6, sfx: 0.9, crt: 0.7, dither: 1, res: 300, shake: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1, speed: 1, fullHand: true },
   };
 }
 
@@ -28,11 +28,19 @@ export function loadSave() {
     const s = JSON.parse(raw);
     const d = defaultSave();
     // fusion prudente : une ancienne sauvegarde garde ses valeurs, les nouveaux champs prennent leur défaut
-    const out = { ...d, ...s };
-    out.options = { ...d.options, ...(s.options || {}) };
-    out.stats = { ...d.stats, ...(s.stats || {}) };
-    out.collection = { ...d.collection, ...(s.collection || {}) };
-    if (!Array.isArray(out.deck) || out.deck.length < 8) out.deck = [...STARTER_DECK];
+    const out = { ...d, ...(s && typeof s === 'object' && !Array.isArray(s) ? s : {}) };
+    const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    // chaque champ objet reprend son défaut s'il est absent ou abîmé
+    for (const k of ['collection', 'upgrades', 'zones', 'secrets', 'seen', 'stats', 'options']) if (!obj(out[k])) out[k] = d[k];
+    out.options = { ...d.options, ...out.options };
+    out.stats = { ...d.stats, ...out.stats };
+    out.collection = { ...d.collection, ...out.collection };
+    for (const id of Object.keys(out.collection)) if (!CARDS[id]) delete out.collection[id];
+    // le deck ne garde que des cartes connues et possédées ; vide, il redevient le deck de départ
+    out.deck = Array.isArray(out.deck) ? out.deck.filter((id) => CARDS[id] && out.collection[id]) : [];
+    if (!out.deck.length) out.deck = [...STARTER_DECK];
+    if (Array.isArray(out.shop)) out.shop = out.shop.filter((id) => CARDS[id]); else out.shop = null;
+    for (const k of ['ferraille', 'noyaux', 'tutorial']) if (typeof out[k] !== 'number' || !isFinite(out[k])) out[k] = d[k];
     return out;
   } catch (e) {
     console.warn('sauvegarde illisible, on repart de zéro', e);

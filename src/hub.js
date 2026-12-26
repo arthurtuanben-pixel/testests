@@ -4,6 +4,8 @@ import { ZONES } from './data/zones.js';
 import { UPGRADES, SECRETS, SECRET_BY_ID, ENDING, deckSize, DECK_MIN, MAX_COPIES, pickLine } from './data/meta.js';
 import { cardHTML } from './ui.js';
 import { resetSave } from './save.js';
+import { ENEMIES, ENEMY_IDS } from './data/enemies.js';
+import { thumb } from './models.js';
 
 const cost = (f, n) => `${f ? `${f} <i class="ico fer" style="display:inline-block;vertical-align:middle"></i>` : ''}${n ? ` ${n} <i class="ico noyau" style="display:inline-block;vertical-align:middle"></i>` : ''}` || 'gratuit';
 
@@ -23,7 +25,7 @@ export class Hub {
 
   open(special) {
     const g = this.g, s = this.save;
-    g.state = 'hub';
+    g.state = 'hub'; this._going = false;
     g.setCam('large', false, 1.6);
     g.audio.music('hub');
     g.cabin.host.setMood('calme'); g.cabin.host.eyes(1); g.cabin.host.visible(true);
@@ -39,11 +41,17 @@ export class Hub {
         <button class="btn" data-a="shop">Le marché du Cirier<span class="sub">acheter, renforcer</span></button>
         <button class="btn" data-a="etabli">L'établi${canBuy ? '<span class="badge">!</span>' : ''}<span class="sub">améliorer la cabane</span></button>
         <button class="btn" data-a="secrets">Fouiller${nSec ? `<span class="badge">${nSec}</span>` : ''}<span class="sub">la cabane a de la mémoire</span></button>
+        <button class="btn" data-a="carnet">Le carnet<span class="sub">machines croisées</span></button>
         <button class="btn" data-a="options">Réglages</button>
       </div></div>`, {
+      carnet: () => this.carnet(),
       zones: () => this.zones(), deck: () => this.deck(), shop: () => this.shop(), etabli: () => this.etabli(), secrets: () => this.secrets(), options: () => this.options(() => this.open()),
     });
-    if (!this._greeted || Math.random() < 0.4) { this._greeted = true; setTimeout(() => { if (g.state === 'hub') g.bark('hub', true); }, 700); }
+    if (!s.seen._hub) {
+      // première fois dans la cabane : le Cirier explique quoi faire de la ferraille
+      s.seen._hub = 1; g.persist(); this._greeted = true;
+      setTimeout(() => { if (g.state === 'hub') this.ui.say(['Te revoilà. Avec de la ferraille, j\'espère.', 'Le marché : des cartes. L\'établi : une cabane plus solide. Dépense. Puis rassieds-toi.'], { hold: 3800 }); }, 900);
+    } else if (!this._greeted || Math.random() < 0.4) { this._greeted = true; setTimeout(() => { if (g.state === 'hub') g.bark('hub', true); }, 700); }
   }
   back() { this.ui.hush(); this.open(); }
   panel(title, body, bind, { cam, wide } = {}) {
@@ -61,9 +69,9 @@ export class Hub {
         <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}${open && z.lootMul > 1 ? ' · butin ×' + String(z.lootMul).replace('.', ',') : ''}</p>${open ? `<p class="cold">${z.modText}</p>` : ''}
         <p class="st">${zs ? (zs.cleared ? '★ Nettoyée' : 'Record : vague ' + zs.best) : open ? 'Jamais visitée' : ''}</p></button>`;
     }).join('');
-    this.panel('Où tombe la nuit ?', `<p class="quote">« Choisis. Elles tombent partout, de toute façon. »</p><div class="zones">${html}</div>
+    this.panel('Où tombe la nuit\u00a0?', `<p class="quote">« Choisis. Elles tombent partout, de toute façon. »</p><div class="zones">${html}</div>
       <p>Plus tu restes, plus le sac vaut cher. Si la flamme meurt, le Cirier garde tout.</p>`, {
-      go: (id) => { if (s.deck.length < DECK_MIN) { this.ui.toast('Ton deck est trop mince : ' + DECK_MIN + ' cartes au moins.'); return; } this.ui.hush(); this.g.fade(1, 350).then(() => { this.g.startRun(id); this.g.fade(0, 700); }); },
+      go: (id) => { if (this._going) return; if (s.deck.length < DECK_MIN) { this.ui.toast('Ton deck est trop mince : ' + DECK_MIN + ' cartes au moins.'); return; } this._going = true; this.ui.hush(); this.g.fade(1, 350).then(() => { this.g.startRun(id); this.g.fade(0, 700); }); },
     }, { cam: 'table' });
   }
 
@@ -125,17 +133,33 @@ export class Hub {
     }, { cam: 'etabli' });
   }
 
+  // ------------------------------------------------------------------ carnet
+  carnet() {
+    const s = this.save; const st = s.stats;
+    const seen = ENEMY_IDS.filter((id) => s.seen[id]).length;
+    const foes = ENEMY_IDS.map((id) => {
+      const d = ENEMIES[id]; const ok = !!s.seen[id];
+      return `<div class="secret"><div style="display:flex;gap:10px;align-items:center"><div class="foe ${d.boss ? 'boss' : ''}" style="flex:none;${ok ? '' : 'filter:brightness(0)'}"><img src="${thumb('e:' + id)}" alt=""></div><div><h4 class="${d.boss ? 'danger' : ok ? 'cold' : ''}">${ok ? d.name : '? ? ?'}</h4><p>${ok ? d.text : 'Pas encore croisée.'}</p></div></div>
+        <div style="text-align:right;font-family:var(--txt);font-size:17px;color:var(--doux)">${ok ? `vie ${d.hp}${d.armor ? ' · armure ' + d.armor : ''}<br>${d.fly ? 'vole · ' : ''}butin ${d.loot}` : ''}</div></div>`;
+    }).join('');
+    const owned = CARD_IDS.filter((id) => s.collection[id]).length;
+    this.panel('Le carnet', `<p class="quote">« Note tout. Moi, je ne retiens que les prénoms. »</p>
+      <div class="tally" style="font-size:22px"><span>Veillées</span><span>${st.runs}</span><span>Retours vivants</span><span>${st.extracted}</span><span>Flammes mortes</span><span>${st.lost}</span><span>Machines détruites</span><span>${st.kills}</span><span>Meilleur sac</span><span>${st.bestHaul}</span><span>Cartes connues</span><span>${owned} / ${CARD_IDS.length}</span></div>
+      <h3>Machines croisées : ${seen} / ${ENEMY_IDS.length}</h3>${foes}`, {}, { cam: 'etagere' });
+  }
+
   // ------------------------------------------------------------------ secrets
   secrets() {
     const s = this.save;
     const rows = SECRETS.map((x) => {
       const st = s.secrets[x.id] || 0; const avail = x.cond(s); const pay = x.price.noyaux || 0;
+      const payable = s.noyaux >= pay;
       const label = st >= 2 ? 'Revoir' : avail ? (pay ? 'Ouvrir · ' + cost(0, pay) : 'Regarder de près') : 'Rien à faire… encore';
       return `<div class="secret"><div><h4 class="${st >= 2 ? 'gold' : avail ? '' : 'cold'}">${st >= 2 || avail ? x.name : '· · ·'}</h4><p>${st >= 2 ? 'Tu sais ce qu\'il y a là.' : x.hint}</p></div>
-        <button class="btn petit ${avail && st < 2 ? 'or' : ''}" ${avail || st >= 2 ? '' : 'disabled'} data-a="open" data-v="${x.id}">${label}</button></div>`;
+        <button class="btn petit ${avail && st < 2 && payable ? 'or' : ''}" ${avail || st >= 2 ? '' : 'disabled'} data-a="open" data-v="${x.id}">${label}</button></div>`;
     }).join('');
     const found = SECRETS.filter((x) => (s.secrets[x.id] || 0) >= 2).length;
-    this.panel('Fouiller la cabane', `<p class="quote">« Fouille. Je n'ai rien à cacher. Presque rien. »</p>${rows}<p>${found} secret${found > 1 ? 's' : ''} sur ${SECRETS.length}.</p>`, {
+    this.panel('Fouiller la cabane', `<p class="quote">« Fouille. Je n'ai rien à cacher. Presque rien. »</p>${rows}<p>${found} secret${found > 1 ? 's' : ''} trouvé${found > 1 ? 's' : ''} sur ${SECRETS.length}.</p>`, {
       open: (id) => this.openSecret(id),
     }, { cam: 'large' });
   }
@@ -159,7 +183,7 @@ export class Hub {
     const rw = x.reward;
     setTimeout(() => {
       this.ui.screen(`<div class="panel" style="margin-top:auto"><h2>${x.name}</h2><div class="lore">${x.lore}</div>
-        ${firstTime ? `<h3>Tu trouves</h3><div class="cards-row">${rw.card ? cardHTML(rw.card) : ''}</div><p class="gold" style="text-align:center">${rw.card ? CARDS[rw.card].name + ' rejoint ta collection (' + RARE_NAMES[CARDS[rw.card].rare].toLowerCase() + ').' : ''}${rw.ferraille ? ' +' + rw.ferraille + ' de ferraille.' : ''}${rw.noyaux ? ' +' + rw.noyaux + ' noyau.' : ''}</p>` : ''}
+        ${firstTime ? `<h3>Tu trouves</h3><div class="cards-row">${rw.card ? cardHTML(rw.card, { big: true }) : ''}</div><p class="gold" style="text-align:center">${rw.card ? CARDS[rw.card].name + ' rejoint ta collection (' + RARE_NAMES[CARDS[rw.card].rare].toLowerCase() + ').' : ''}${rw.ferraille ? ' +' + rw.ferraille + ' de ferraille.' : ''}${rw.noyaux ? ' +' + rw.noyaux + ' noyau.' : ''}</p>` : ''}
         <div class="row"><button class="btn or" data-a="ok">Refermer</button></div></div>`, { ok: () => { if (id === 'masque') g.cabin.host.reveal(0); this.secrets(); } }, '');
       if (firstTime) g.audio.sfx('reward');
     }, 1100);
@@ -181,8 +205,8 @@ export class Hub {
     await this.ui.say(ENDING.slice(4), { block: true, who: false });
     g.cabin.host.visible(false);
     this.ui.screen(`<div class="panel"><h2>Fin de la veillée</h2><p class="quote">Tu tiens la maquette, maintenant.</p>
-      <p>${s.stats.runs} veillées · ${s.stats.extracted} retours vivants · ${s.stats.kills} machines détruites · ${s.stats.totalFerraille} de ferraille rapportée.</p>
-      <p>Le Cratère reste ouvert : les machines, elles, ne savent pas que c'est fini. La cabane garde encore ${SECRETS.filter((x) => (s.secrets[x.id] || 0) < 2).length} secret(s).</p>
+      <p>${s.stats.runs} veillée${s.stats.runs > 1 ? 's' : ''} · ${s.stats.extracted} retour${s.stats.extracted > 1 ? 's' : ''} vivant${s.stats.extracted > 1 ? 's' : ''} · ${s.stats.kills} machine${s.stats.kills > 1 ? 's' : ''} détruite${s.stats.kills > 1 ? 's' : ''} · ${s.stats.totalFerraille} de ferraille rapportée.</p>
+      <p>Le Cratère reste ouvert : les machines, elles, ne savent pas que c'est fini. ${(() => { const n = SECRETS.filter((x) => (s.secrets[x.id] || 0) < 2).length; return n ? 'La cabane garde encore ' + n + ' secret' + (n > 1 ? 's' : '') + '.' : 'La cabane n\'a plus de secret pour toi.'; })()}</p>
       <div class="row"><button class="btn or" data-a="ok">Rester à la table</button></div></div>`, { ok: () => { g.cabin.host.visible(true); g.cabin.host.reveal(0); g.cabin.host.eyes(1); this.open(); } }, 'dim');
   }
 
@@ -199,10 +223,10 @@ export class Hub {
       <h3>Jeu</h3>${seg('speed', 'Vitesse des vagues', [[1, 'Normale'], [2, 'Double']])}
       <div class="opt"><span>Plein écran</span><button class="btn petit" data-a="fs">Basculer</button></div>
       ${inRun ? '' : '<div class="opt"><span>Effacer la sauvegarde</span><button class="btn petit rouge" data-a="reset">Tout oublier</button></div>'}
-      <p>Clavier : 1–8 choisir une carte · Espace sonner la cloche · F vitesse · P piocher · Échap pause.</p></div>`;
+      <p class="kbd">Clavier : 1–8 choisir une carte · Espace sonner la cloche · A attiser · F vitesse · P piocher · Échap pause · clic droit : lâcher la carte.</p></div>`;
     const bind = {
       back: () => { g.persist(); onBack(); },
-      set: (v, el) => { o[el.dataset.k] = Number(v); g.applyOptions(); if (el.dataset.k === 'sfx') g.audio.sfx('loot'); },
+      set: (v, el) => { o[el.dataset.k] = Number(v); g.applyOptions(); if (el.dataset.k === 'sfx') g.audio.sfx('loot'); clearTimeout(this._saveT); this._saveT = setTimeout(() => g.persist(), 250); },
       seg: (v) => { const [k, val] = v.split(':'); o[k] = Number(val); if (k === 'speed') g.speed = o[k]; g.applyOptions(); g.persist(); this.options(onBack, inRun); },
       fs: () => { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else if (d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(() => {}); },
       reset: (v, b) => { if (b.dataset.sure) { g.save = resetSave(); g.persist(); g.applyOptions(); this.ui.toast('Tout est oublié.'); g.title(); } else { b.dataset.sure = '1'; b.textContent = 'Sûr ? Touche encore'; } },

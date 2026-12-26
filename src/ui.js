@@ -1,5 +1,5 @@
 // Interface HTML : HUD, main de cartes, dialogues, panneaux.
-import { CARDS, TYPE_NAMES, TAG_NAMES, RARE_NAMES, levelMul } from './data/cards.js';
+import { CARDS, TYPE_NAMES, TAG_NAMES, TAG_HELP, RARE_NAMES, levelMul } from './data/cards.js';
 import { ENEMIES } from './data/enemies.js';
 import { thumb } from './models.js';
 
@@ -104,6 +104,15 @@ export class UI {
     }).join('')}</div>`;
   }
 
+  setRelics(list, show) {
+    let el = document.getElementById('relics');
+    if (!el) { el = h('<div id="relics"></div>'); $('ui').appendChild(el); }
+    const key = (show ? '1' : '0') + list.map((b) => b.id).join(',');
+    if (key === this._relKey) return;
+    this._relKey = key;
+    el.classList.toggle('hidden', !show || !list.length);
+    el.innerHTML = list.map((b) => `<div class="relic-i" data-tip="<b>${esc(b.name)}</b>${esc(b.text)}"><img src="${thumb(b.icon)}" alt="${esc(b.name)}"></div>`).join('');
+  }
   setActions(list, left = false) {
     // list : [{id, label, sub, cls, disabled}]
     const a = this.el.actions;
@@ -175,7 +184,7 @@ export class UI {
     const c = CARDS[id];
     this.el.detail.innerHTML = `<h3>${esc(c.name)}${level > 1 ? ' ★' : ''}</h3><div class="meta">${TYPE_NAMES[c.type]} · ${RARE_NAMES[c.rare]} · coût ${c.cost}</div>
       <p>${esc(c.text)}</p><div class="stats">${cardStats(id, level).map((s) => `<span>${s}</span>`).join('')}</div>
-      ${c.tags.length ? `<div class="tags">${c.tags.map((t) => `<span>${TAG_NAMES[t] || t}</span>`).join('')}</div>` : ''}${extra}`;
+      ${c.tags.length ? `<div class="tags">${c.tags.map((t) => `<span>${TAG_NAMES[t] || t}</span>`).join('')}</div><p class="taghelp">${c.tags.map((t) => TAG_HELP[t] || '').filter(Boolean).join('<br>')}</p>` : ''}${extra}`;
     this.show('detail'); this._bindDetail();
   }
   detailUnit(u, refund) {
@@ -185,6 +194,7 @@ export class UI {
     if (u.rangeAdd) lines.push('<span class="ok">Portée +' + u.rangeAdd.toString().replace('.', ',') + '</span>');
     if (u.rateMul > 1) lines.push('<span class="ok">Cadence +' + Math.round((u.rateMul - 1) * 100) + ' %</span>');
     if (u.chainAdd) lines.push('<span class="ok">+' + u.chainAdd + ' sauts</span>');
+    if (u.pack) lines.push('<span class="ok">Meute +' + u.pack * 25 + ' %</span>');
     if (u.disabled > 0) lines.push('<span class="danger">Hors service</span>');
     this.el.detail.innerHTML = `<h3>${esc(c.name)}${u.lvl > 1 ? ' ★' : ''}</h3><div class="meta">${TYPE_NAMES[c.type]} posé${c.type === 'tourelle' || c.type === 'creature' ? 'e' : ''}</div>
       <p>${esc(c.text)}</p><div class="stats">${[...cardStats(u.id, u.lvl), ...lines].map((s) => `<span>${s}</span>`).join('')}</div>

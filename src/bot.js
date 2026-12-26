@@ -63,6 +63,7 @@ export function botPrep(sim, style = {}) {
 /** Rituels en cours de vague. */
 export function botWave(sim) {
   if (!sim.enemies.length) return;
+  if (!sim.stoked && (sim.enemies.length >= 6 || sim.enemies.some((e) => e.def.boss && e.d > 2))) sim.attise();
   for (let i = 0; i < sim.hand.length; i++) {
     const id = sim.hand[i]; const def = CARDS[id];
     if (def.type !== 'rituel' || def.cost > sim.braise) continue;
@@ -111,6 +112,7 @@ export function playRun(opts, policy = {}) {
         break;
       case 'recompense': {
         // préfère les tourelles rares
+        if (sim.rewardKind === 'breloque') { sim.pickReward(0); break; }
         const o = sim.rewardOptions; let bi = 0, bs = -1;
         o.forEach((id, i) => { const d = CARDS[id]; const s = d.rare * 2 + (d.type === 'tourelle' ? 1.5 : d.type === 'creature' ? 1 : 0.5) + d.cost * 0.1; if (s > bs) { bs = s; bi = i; } });
         sim.pickReward(bi);

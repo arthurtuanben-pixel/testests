@@ -178,3 +178,91 @@ test('méta : améliorations, secrets et sauvegarde par défaut', () => {
   for (const u of UPGRADES) assert.equal(u.cost.length, u.noyaux.length, u.id);
   for (const x of SECRETS) { assert.equal(typeof x.cond(s), 'boolean'); assert.ok(x.lore.length > 40); if (x.reward.card) assert.ok(CARDS[x.reward.card], x.id); }
 });
+
+test('rester use la bougie : une flamme après les vagues 3, 5, 7… mais jamais la dernière', () => {
+  const sim = mk({ noOffers: true });
+  sim.phase = 'choix'; sim.wavesCleared = 2; sim.wave = 2;
+  assert.equal(sim.stayCost(), 0);
+  sim.wavesCleared = 3; sim.wave = 3;
+  assert.equal(sim.stayCost(), 1);
+  const f = sim.flame; sim.stay();
+  assert.equal(sim.flame, f - 1);
+  sim.phase = 'choix'; sim.wavesCleared = 5; sim.flame = 1;
+  assert.equal(sim.stayCost(), 0, 'la dernière flamme ne fond pas');
+});
+
+test('offres du Cirier : flamme contre carte rare, pièce contre prime, prêt de braises', () => {
+  let sim = mk(); sim.phase = 'choix'; sim.offer = 'flamme';
+  let f = sim.flame; let o = sim.acceptOffer();
+  assert.equal(sim.flame, f - 1); assert.equal(CARDS[o.card].rare, 2); assert.ok(sim.bag.cards.includes(o.card));
+  assert.equal(sim.acceptOffer(), null, 'une offre ne se prend qu\'une fois');
+  sim = mk(); sim.braise = 20; sim.hand = ['cloueuse', 'mortier'];
+  sim.playCard(0, { c: 2, r: 3 }); sim.playCard(0, { c: 2, r: 4 });
+  sim.phase = 'choix'; sim.offer = 'unite'; const lb = sim.lootBonus;
+  o = sim.acceptOffer();
+  assert.equal(o.unit, CARDS.mortier.name, 'il prend la plus chère'); assert.equal(sim.units.length, 1); assert.ok(sim.lootBonus > lb);
+  sim = mk(); sim.phase = 'choix'; sim.offer = 'pret'; const b = sim.braise; const before = sim.nextWave.budget;
+  sim.acceptOffer();
+  assert.equal(sim.braise, b + 5); assert.ok(sim.nextWave.budget > before, 'la vague suivante grossit');
+});
+
+test('attiser : une fois par vague, les tourelles tirent plus vite', () => {
+  const sim = mk({ waveOverride: () => ({ index: 0, groups: [{ type: 'blinde', count: 1, gap: 1, delay: 0, path: 0 }] }) });
+  assert.equal(sim.attise(), false, 'pas hors vague');
+  sim.startWave();
+  assert.equal(sim.attise(), true); assert.ok(sim.stoke > 0);
+  assert.equal(sim.attise(), false, 'une seule fois');
+});
+
+test('carnage : quatre machines détruites coup sur coup rendent une braise', () => {
+  const sim = mk(); sim.phase = 'vague';
+  const b = sim.braise;
+  for (let i = 0; i < 4; i++) sim.kill(sim.spawn('tique', 0, 2));
+  assert.equal(sim.braise, b + 1);
+});
+
+test('meute : deux Bêtes voisines frappent plus fort', () => {
+  const sim = mk(); sim.braise = 20; sim.hand = ['chien', 'chien'];
+  sim.playCard(0, { c: 1, r: 1 });
+  assert.equal(sim.units[0].pack, 0);
+  sim.playCard(0, { c: 1, r: 2 });
+  assert.equal(sim.units[0].pack, 1); assert.equal(sim.units[1].pack, 1);
+});
+
+test('prime de vague : chaque vague repoussée ajoute de la ferraille au sac', () => {
+  const sim = mk({ noRewards: true, noOffers: true, waveOverride: (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 1, gap: 1, delay: 0, path: 0 }] } : null) });
+  botPrep(sim); sim.startWave();
+  for (let i = 0; i < 4000 && sim.phase === 'vague'; i++) sim.update(0.05);
+  assert.ok(sim.bag.ferraille >= 15, 'prime de 15 dans la Clairière');
+});
+
+test('breloques : proposées après la vague 3, effets appliqués', async () => {
+  const { RELICS, RELIC_IDS } = await import('../src/data/relics.js');
+  assert.ok(RELIC_IDS.length >= 12);
+  for (const id of RELIC_IDS) { assert.ok(RELICS[id].name && RELICS[id].text.length > 10); assert.ok(RELICS[id].icon.startsWith('c:') && CARDS[RELICS[id].icon.slice(2)], id + ' : icône'); }
+  const sim = mk({ noOffers: true });
+  sim.phase = 'vague'; sim.wavesCleared = 2; sim.wave = 2; sim.currentWave = sim.nextWave;
+  sim._waveCleared();
+  assert.equal(sim.phase, 'recompense'); assert.equal(sim.rewardKind, 'breloque'); assert.equal(sim.rewardOptions.length, 3);
+  const id = sim.rewardOptions[0];
+  sim.pickReward(0);
+  assert.ok(sim.relics.has(id)); assert.equal(sim.phase, 'choix');
+  const s2 = mk(); const f = s2.flameMax; const wb = s2.waveBraise();
+  s2.addRelic('meche'); assert.equal(s2.flameMax, f - 1); assert.equal(s2.waveBraise(), wb + 2);
+  s2.addRelic('oeil'); s2.braise = 9; s2.hand = ['cloueuse']; s2.playCard(0, { c: 2, r: 3 });
+  assert.ok(Math.abs(s2.unitRange(s2.units[0]) - (CARDS.cloueuse.range + 0.3)) < 1e-9);
+  s2.addRelic('patte'); s2.drawsBought = 3; assert.equal(s2.drawCost(), 1);
+});
+
+test('pièges : désarmés quand ils sont usés, réarmés à la vague suivante', () => {
+  const sim = mk({ noRewards: true, noOffers: true, waveOverride: (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 3, gap: 0.8, delay: 0, path: 0 }] } : null) });
+  sim.braise = 9; sim.hand = ['mine', 'cloueuse', 'cloueuse', 'cloueuse'];
+  sim.playCard(0, { c: 1, r: 1 }); sim.playCard(0, { c: 2, r: 3 }); sim.playCard(0, { c: 4, r: 3 }); sim.playCard(0, { c: 3, r: 4 });
+  const mine = sim.units[0];
+  sim.startWave();
+  let spentSeen = false;
+  for (let i = 0; i < 4000 && sim.phase === 'vague'; i++) { sim.update(0.05); if (mine.spent) spentSeen = true; }
+  assert.ok(spentSeen, 'la mine a explosé');
+  assert.ok(mine.alive, 'elle reste sur la maquette');
+  assert.equal(mine.spent, false, 'réarmée après la vague'); assert.equal(mine.uses, 1);
+});

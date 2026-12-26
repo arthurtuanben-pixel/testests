@@ -101,6 +101,10 @@ export class Board {
     this.cabane.rotation.y = Math.PI; // la porte fait face au chemin
     this.group.add(this.cabane);
     this.cabanePos = new THREE.Vector3(cellX(cc), BOARD_Y, cellZ(cr));
+    // repère doré de la case à défendre (pendant du repère rouge de largage)
+    this.homeMat = new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
+    const hm = new THREE.Mesh(this.dropMarks[0].geometry, this.homeMat); hm.position.set(cellX(cc), PATH_Y + 0.03, cellZ(cr)); hm.scale.setScalar(1.08); hm.renderOrder = 4;
+    this.group.add(hm);
     // capsules de largage (apparaissent à l'impact)
     this.pods = sim.paths.map((p) => {
       const g = propModel('capsule');
@@ -216,6 +220,7 @@ export class Board {
     // repère de largage : bat plus fort avant la vague, s'efface pendant
     this.dropMat.opacity = (this.sim.phase === 'vague' ? 0.16 : 0.42) * (0.65 + 0.35 * Math.sin(t * 3.2));
     for (const m of this.dropMarks) m.scale.setScalar(1 + 0.07 * Math.sin(t * 3.2));
+    this.homeMat.opacity = 0.26 + 0.1 * Math.sin(t * 1.6);
     for (const pr of this.props) if (pr.userData.anim) pr.userData.anim(t, {}, dt);
     if (this.cabane.userData.anim) this.cabane.userData.anim(t, {}, dt);
   }

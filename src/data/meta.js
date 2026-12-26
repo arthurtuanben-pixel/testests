@@ -33,7 +33,7 @@ export const MAX_COPIES = 3;
 export const SECRETS = [
   {
     id: 'radio', name: 'La radio', spot: 'radio',
-    hint: 'Elle grésille quand tu rentres avec un noyau dans la poche.',
+    hint: 'Elle grésille quand tu rentres avec des noyaux en poche. Il lui en faut deux.',
     cond: (s) => s.noyaux >= 2 || s.stats.runs >= 2, price: { noyaux: 2 },
     reward: { card: 'signal' },
     lore: 'Tu enfonces les deux noyaux dans le châssis. Les lampes rougissent.\nD\'abord du souffle. Puis une voix, très loin, très patiente, qui répète la même phrase dans une langue de métal.\nLe Cirier ne se retourne pas.\n« Ils disent : RENDEZ-NOUS LE PREMIER. Ils le disent depuis longtemps. Éteins ça. »',
@@ -109,6 +109,7 @@ export const LINES = {
   choiceLeave: ['Tu pars déjà ? La nuit est jeune.', 'Prudent. Vivant. Ennuyeux.', 'Emporte. Je garde la table chaude.', 'Tu reviendras. Ils reviennent tous.'],
   choiceAsk: ['Pars avec ton sac. Ou reste, et remplis-le.', 'La suivante est plus grosse. Le sac aussi.', 'Alors ? La porte, ou la table ?', 'Tu peux encore partir. Je dis ça pour être poli.'],
   reward: ['Prends-en une. Elle est à toi si tu repars vivant.', 'J\'ai trouvé ça dans la cire. Choisis.', 'Une carte. Cadeau. Rien n\'est gratuit.'],
+  relic: ['Une breloque. Elle ne quittera pas cette table.', 'Choisis. Ça porte chance. À moi, surtout.', 'Des vieilleries. Elles marchent encore.'],
   defeat: ['La flamme est morte. Le sac est à moi.', 'Tout ce que tu portais… je le fondrai.', 'Rendors-toi. On recommencera.', 'Tu as voulu une vague de trop. Ils en veulent tous une de trop.'],
   extract: ['Va. La porte n\'est pas fermée pour ceux qui savent s\'arrêter.', 'Bonne nuit de travail.', 'Compte ta ferraille. Moi, je compte les bougies.'],
   win: ['La zone est vide. Profite. Ça ne dure jamais.', 'Tout emporté. Jusqu\'à la dernière vis.'],

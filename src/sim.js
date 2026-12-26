@@ -3,6 +3,7 @@
 import { CARDS, levelMul } from './data/cards.js';
 import { ENEMIES } from './data/enemies.js';
 import { COLS, ROWS, expandPath, cellX, cellZ, makeWave } from './data/zones.js';
+import { RELIC_IDS } from './data/relics.js';
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -53,6 +54,9 @@ export class Sim {
     this.bossDown = false;
     this.minuit = 0;
     this.killTimes = [];
+    this.relics = new Set(opts.relics || []);
+    this.freeLeak = false;
+    this.stoke = 0; this.stoked = false;
     this.offer = null;
     this.loan = 0;
     this.drawsBought = 0;
@@ -122,7 +126,14 @@ export class Sim {
     if (!silent) this.events.push({ t: 'draw', id });
     return id;
   }
-  drawCost() { return 1 + this.drawsBought; }
+  /** Attiser : une fois par vague, toutes les tourelles tirent 50 % plus vite pendant 6 s. */
+  attise() {
+    if (this.phase !== 'vague' || this.stoked) return false;
+    this.stoked = true; this.stoke = this.relics.has('soufflet') ? 10 : 6;
+    this.events.push({ t: 'attise' });
+    return true;
+  }
+  drawCost() { return this.relics.has('patte') ? 1 : 1 + this.drawsBought; }
   buyDraw() {
     const cost = this.drawCost();
     if (this.phase !== 'prep' && this.phase !== 'vague') return false;
@@ -179,7 +190,7 @@ export class Sim {
     const mul = levelMul(lvl);
     const u = {
       uid: this.uid++, id: def.id, def, lvl, mul, c, r, x: cellX(c), z: cellZ(r), kind: def.type,
-      hp: Math.round((def.hp || 1) * mul), maxHp: Math.round((def.hp || 1) * mul),
+      hp: Math.round((def.hp || 1) * mul * (def.type === 'creature' && this.relics.has('dent') ? 1.3 : 1)), maxHp: Math.round((def.hp || 1) * mul * (def.type === 'creature' && this.relics.has('dent') ? 1.3 : 1)),
       cd: 0.3, uses: def.uses || 0, usesMax: def.uses || 0, disabled: 0, boost: 0, aim: 0, fire: 0, t2: 0, trapCd: 0,
       rangeAdd: 0, rateMul: 1, chainAdd: 0, burnMul: 1, blocking: [], alive: true, born: this.time,
     };
@@ -202,6 +213,12 @@ export class Sim {
         if (a.chainAdd && u.def.special === 'chain') u.chainAdd = Math.max(u.chainAdd, a.chainAdd);
       }
     }
+    // meute : chaque Bête gagne +25 % de dégâts par Bête posée sur une case voisine
+    for (const u of this.units) {
+      u.pack = 0;
+      if (u.kind !== 'creature' || !u.def.tags.includes('bete')) continue;
+      for (const o of this.units) if (o !== u && o.kind === 'creature' && o.def.tags.includes('bete') && Math.abs(o.c - u.c) <= 1 && Math.abs(o.r - u.r) <= 1) u.pack++;
+    }
     // positions des unités de chemin le long de chaque chemin
     this.pathUnits = this.paths.map((p) => {
       const list = [];
@@ -213,7 +230,7 @@ export class Sim {
       return list.sort((a, b) => a.d - b.d);
     });
   }
-  unitRange(u) { return (u.def.range || 0) + u.rangeAdd; }
+  unitRange(u) { return (u.def.range || 0) + u.rangeAdd + (u.kind === 'tourelle' && this.relics.has('oeil') ? 0.3 : 0); }
   /** Retire une unité. reason : 'sacrifice' | 'mort' | 'use' | 'ecrase' */
   removeUnit(u, reason) {
     if (!u.alive) return;
@@ -235,6 +252,7 @@ export class Sim {
     let gain = knife ? u.def.cost + 1 : Math.floor(u.def.cost / 2);
     let draw = knife ? 1 : 0;
     if (u.def.sacrifice) { gain = Math.max(gain, u.def.sacrifice.braise + (knife ? 1 : 0)); draw += u.def.sacrifice.draw || 0; }
+    if (this.relics.has('lame')) gain += 1;
     this.braise += gain;
     this.stats.sacrificed++;
     this.events.push({ t: 'sacrifice', u, gain });
@@ -259,7 +277,7 @@ export class Sim {
       }
       case 'couteau': this.sacrifice(this.grid[tgt.r][tgt.c].unit, true); break;
       case 'colle':
-        for (const u of this.units) { if (u.kind === 'creature') u.hp = u.maxHp; if (u.kind === 'piege') u.uses = u.usesMax; u.disabled = 0; }
+        for (const u of this.units) { if (u.kind === 'creature') u.hp = u.maxHp; if (u.kind === 'piege') { u.uses = u.usesMax; u.spent = false; u.trapCd = 0; } u.disabled = 0; }
         break;
       case 'pacte':
         this.loseFlame(1, 'pacte'); this.braise += 4; this.drawCard(); this.drawCard();
@@ -294,7 +312,8 @@ export class Sim {
     this.spawnQueue = [];
     for (const g of wave.groups) for (let i = 0; i < g.count; i++) this.spawnQueue.push({ t: 1.2 + g.delay + i * g.gap, type: g.type, path: g.path });
     this.spawnQueue.sort((a, b) => a.t - b.t);
-    this.extraElites = 0; this.loan = 0;
+    this.extraElites = 0; this.loan = 0; this.stoked = false; this.stoke = 0;
+    this.freeLeak = this.relics.has('cire');
     this.events.push({ t: 'wave_start', wave, boss: wave.boss });
     const used = new Set(wave.groups.map((g) => g.path));
     for (const p of used) this.events.push({ t: 'pod', path: p, x: this.paths[p].pts[0].x, z: this.paths[p].pts[0].z });
@@ -359,9 +378,9 @@ export class Sim {
     if (!ap || !e.alive) return;
     const st = e.st; const boss = e.def.boss;
     const M = this.mods;
-    if (ap.burn) { st.burn = Math.max(st.burn, ap.burn[1] * (M.burnDur || 1)); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1) * (M.burnDps || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
+    if (ap.burn) { st.burn = Math.max(st.burn, ap.burn[1] * (M.burnDur || 1) * (this.relics.has('pierre') ? 1.5 : 1)); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1) * (M.burnDps || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
     if (ap.poison) { st.poison = Math.max(st.poison, ap.poison[1]); st.poisonDps = Math.max(st.poisonDps, ap.poison[0] * (src.mul || 1)); st.poisonCard = src.card || st.poisonCard; }
-    if (ap.oil) { if (st.oil <= 0) this.events.push({ t: 'status', e, s: 'oil' }); st.oil = Math.max(st.oil, ap.oil); }
+    if (ap.oil) { if (st.oil <= 0) this.events.push({ t: 'status', e, s: 'oil' }); st.oil = Math.max(st.oil, ap.oil * (this.relics.has('suie') ? 2 : 1)); }
     if (ap.slow) { const amt = Math.min(0.8, ap.slow[0] * (M.slowMul || 1)) * (boss ? 0.5 : 1); if (amt >= st.slowAmt || st.slow <= 0) st.slowAmt = amt; st.slow = Math.max(st.slow, ap.slow[1]); }
     if (ap.rust) { if (st.rust <= 0) this.events.push({ t: 'status', e, s: 'rust' }); st.rust = Math.max(st.rust, ap.rust); }
     if (ap.stun) { const d = ap.stun * (boss ? 0.3 : 1); if (st.stun < d) { st.stun = d; this.events.push({ t: 'status', e, s: 'stun' }); } }
@@ -388,7 +407,7 @@ export class Sim {
     if (e.def.boss) { this.braise += 3; this.bossDown = true; }
     this.stats.kills++;
     const kt = this.killTimes; kt.push(this.time); while (kt.length && this.time - kt[0] > 2.2) kt.shift();
-    if (kt.length >= (this.mods.carnage || 4)) { kt.length = 0; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
+    if (kt.length >= (this.mods.carnage || 4) - (this.relics.has('grelot') ? 1 : 0)) { kt.length = 0; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
     this.events.push({ t: 'death', e, loot, noyaux, rich: mul > 1 || bonus > 0 });
     if (e.def.special === 'couvee') this._brood(e, e.def.brood, 'tique');
   }
@@ -415,6 +434,7 @@ export class Sim {
     if (this.phase !== 'vague') { this.time += dt; for (const u of this.units) u.fire = Math.max(0, u.fire - dt * 4); return; }
     this.time += dt; this.waveTime += dt;
     if (this.minuit > 0) this.minuit -= dt;
+    if (this.stoke > 0) this.stoke -= dt;
     // largages
     while (this.spawnQueue.length && this.spawnQueue[0].t <= this.waveTime) { const s = this.spawnQueue.shift(); this.spawn(s.type, s.path); }
     this._updEnemies(dt);
@@ -478,7 +498,7 @@ export class Sim {
         }
       }
       // déplacement
-      let sp = def.speed;
+      let sp = def.speed * (this.relics.has('sablier') ? 0.9 : 1);
       if (st.oil > 0 && !this.mods.slowMul) sp *= 0.75;
       if (st.slowAmt > 0) sp *= 1 - st.slowAmt;
       for (const pl of this.pools) if (!this.isFlying(e) && dist2(e, pl.x, pl.z) <= pl.r * pl.r) { sp *= 1 - pl.slow; break; }
@@ -509,7 +529,7 @@ export class Sim {
         e.alive = false;
         this.stats.leaks++;
         this.events.push({ t: 'leak', e });
-        this.loseFlame(def.leak, 'fuite');
+        if (this.freeLeak && !def.boss) { this.freeLeak = false; this.events.push({ t: 'relic', id: 'cire' }); } else this.loseFlame(def.leak, 'fuite');
         if (this.phase === 'perdu') return;
         continue;
       }
@@ -518,7 +538,7 @@ export class Sim {
   }
 
   _trap(u, e) {
-    if (u.trapCd > 0 || u.uses <= 0 || u.disabled > 0) return;
+    if (u.trapCd > 0 || u.uses <= 0 || u.spent || u.disabled > 0) return;
     const def = u.def;
     e.traps.add(u.uid);
     u.fire = 1;
@@ -533,10 +553,11 @@ export class Sim {
       if (u.burning > 0 && e.alive) this.apply(e, { burn: [6, 4] }, src);
     }
     this.events.push({ t: 'trap', u, e });
+    if (this.relics.has('bocal')) for (const o of this._inRadius(u.x, u.z, 1.1, true)) this.damage(o, 8, { kind: 'piege', pierce: true, card: def.id });
     if (def.cd) u.trapCd = def.cd;
     if (u.usesMax < 900) u.uses--;
     if (e.alive && e.def.special === 'belier' && u.usesMax < 900) { u.uses = 0; this.events.push({ t: 'crush', u, e }); }
-    if (u.uses <= 0) this.removeUnit(u, e.def.special === 'belier' ? 'ecrase' : 'use');
+    if (u.uses <= 0) { if (e.def.special === 'belier') this.removeUnit(u, 'ecrase'); else if (!u.spent) { u.spent = true; this.events.push({ t: 'spent', u }); } }
   }
 
   _special(e, dt) {
@@ -596,7 +617,7 @@ export class Sim {
   }
 
   _updUnits(dt) {
-    const fast = this.minuit > 0 ? 2 : 1;
+    const fast = (this.minuit > 0 ? 2 : 1) * (this.stoke > 0 ? 1.5 : 1);
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
       if (!u || !u.alive) continue;
@@ -666,6 +687,7 @@ export class Sim {
             this.events.push({ t: 'beam', u, e: tgt });
             break;
           default:
+            if (def.id === 'cloueuse' && this.relics.has('clou')) this.apply(tgt, { rust: 2 });
             this._shoot(u, tgt, dmg, src, 0);
             this.events.push({ t: 'shot', u, kind: def.proj });
         }
@@ -676,7 +698,7 @@ export class Sim {
         u.cd -= dt;
         if (u.cd > 0) continue;
         const src = { kind: 'melee', card: def.id, unit: u, mul: u.mul };
-        let dmg = def.dmg * u.mul;
+        let dmg = def.dmg * u.mul * (1 + 0.25 * (u.pack || 0));
         if (def.rage && u.hp < u.maxHp * 0.5) dmg *= def.rage;
         if (def.fly) {
           const e = this.pickTarget(u.x, u.z, def.range, 0, true, def.prio);
@@ -686,7 +708,7 @@ export class Sim {
           this.damage(e, dmg, src);
         } else {
           let targets = u.blocking.filter((e) => e.alive);
-          if (!targets.length) { const e = this.pickTarget(u.x, u.z, 0.85, 0, false); if (e) targets = [e]; }
+          if (!targets.length) { const e = this.pickTarget(u.x, u.z, 1.15, 0, false); if (e) targets = [e]; }
           if (!targets.length) { u.cd = 0.15; continue; }
           if (!def.cleave) targets = [targets[0]];
           u.cd = 1 / def.rate; u.fire = 1; u.aim = Math.atan2(targets[0].x - u.x, targets[0].z - u.z);
@@ -738,14 +760,24 @@ export class Sim {
   _waveCleared() {
     this.wavesCleared++;
     this.projs.length = 0;
-    for (const u of this.units) { u.disabled = 0; u.boost = 0; }
+    for (const u of this.units) {
+      u.disabled = 0; u.boost = 0;
+      // entre deux vagues, tout se réarme et se recoud
+      if (u.kind === 'piege') { u.uses = u.usesMax; u.spent = false; u.trapCd = 0; }
+      if (u.kind === 'creature') u.hp = u.maxHp;
+    }
     const prime = Math.round(15 * (this.zone.lootMul || 1));
     this.bag.ferraille += prime;
     this.events.push({ t: 'wave_clear', wave: this.wave, prime });
     this.wave++;
     if (this.wave >= this.zone.waves) { this._end('gagne'); return; }
     this.nextWave = this._makeWave(this.wave);
-    if (this.wavesCleared % 2 === 1 && !this.opts.noRewards) { this.rewardOptions = this._rewardOptions(); this.phase = 'recompense'; this.events.push({ t: 'reward', options: this.rewardOptions }); } else this._toChoice();
+    if (this.wavesCleared % 2 === 1 && !this.opts.noRewards) {
+      this.rewardKind = this.wavesCleared % 4 === 3 && !this.opts.noRelics ? 'breloque' : 'carte';
+      this.rewardOptions = this.rewardKind === 'breloque' ? this._relicOptions() : this._rewardOptions();
+      if (!this.rewardOptions.length) { this.rewardKind = 'carte'; this.rewardOptions = this._rewardOptions(); }
+      this.phase = 'recompense'; this.events.push({ t: 'reward', kind: this.rewardKind, options: this.rewardOptions });
+    } else this._toChoice();
   }
   _toChoice() {
     this.phase = 'choix';
@@ -793,13 +825,29 @@ export class Sim {
     }
     return out;
   }
+  _relicOptions() {
+    const pool = RELIC_IDS.filter((id) => !this.relics.has(id));
+    this._shuffle(pool);
+    return pool.slice(0, 3);
+  }
   pickReward(i) {
     if (this.phase !== 'recompense') return false;
     const id = this.rewardOptions && this.rewardOptions[i];
+    if (id && this.rewardKind === 'breloque') { this.addRelic(id); this.rewardOptions = null; this._toChoice(); return true; }
     if (id) { this.bag.cards.push(id); if (this.hand.length < HAND_MAX) this.hand.push(id); else this.discard.push(id); this.events.push({ t: 'gain_card', id }); } else { this.bag.ferraille += 8; this.events.push({ t: 'skip_reward' }); }
     this.rewardOptions = null;
     this._toChoice();
     return true;
+  }
+  waveBraise() { return this.meta.braiseWave + Math.floor(this.wave / 3) + (this.relics.has('meche') ? 2 : 0); }
+  /** Prend une breloque (effets immédiats compris). */
+  addRelic(id) {
+    if (this.relics.has(id)) return;
+    this.relics.add(id);
+    if (id === 'poche') this.lootBonus += 0.15;
+    if (id === 'meche') { this.flameMax = Math.max(1, this.flameMax - 1); this.flame = Math.min(this.flame, this.flameMax); }
+    if (id === 'dent') for (const u of this.units) if (u.kind === 'creature') { u.maxHp = Math.round(u.maxHp * 1.3); u.hp = u.maxHp; }
+    this.events.push({ t: 'gain_relic', id });
   }
   stay() {
     if (this.phase !== 'choix') return false;
@@ -807,7 +855,7 @@ export class Sim {
     if (burn) { this.flame -= burn; this.events.push({ t: 'flame', n: burn, why: 'meche', left: this.flame }); }
     this.offer = null;
     this.phase = 'prep';
-    this.braise += this.meta.braiseWave + Math.floor(this.wave / 3);
+    this.braise += this.waveBraise();
     this.drawsBought = 0;
     for (let i = 0; i < this.meta.drawWave; i++) this.drawCard();
     this.events.push({ t: 'prep', wave: this.wave });

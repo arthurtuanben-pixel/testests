@@ -12,6 +12,7 @@ import { ZONES, ZONE_BY_ID, waveSummary, cellX, cellZ } from './data/zones.js';
 import { loadSave, writeSave } from './save.js';
 import { metaFromSave, LINES, pickLine } from './data/meta.js';
 import { Hub } from './hub.js';
+import { RELICS } from './data/relics.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fr = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -93,6 +94,7 @@ class Game {
     c.addEventListener('pointerleave', () => { if (this.run) this.run.board.hover(null); });
     document.addEventListener('pointerdown', () => this.firstGesture(), { once: false, capture: true });
     addEventListener('keydown', (e) => this.onKey(e));
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.paused = true; this.ui.modal('<div class="panel" style="width:min(460px,100%)"><h2>La bougie a vacillé</h2><p>L\'affichage 3D s\'est interrompu (le navigateur a repris la carte graphique). Ta progression est sauvegardée.</p><div class="row"><button class="btn or" data-a="r">Rallumer</button></div></div>', { r: () => location.reload() }); });
     addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.run && !this.ui.modalOpen) this.clearSel(); });
     this.cabin.candle.setLit(true, true); this.cabin.host.eyes(1);
     requestAnimationFrame((n) => { this.last = n; this.loop(n); });
@@ -112,11 +114,19 @@ class Game {
       for (const id of this.save.deck) this.save.collection[id] = 1;
     }
     if (q.get('rich')) { this.save.ferraille = 2000; this.save.noyaux = 9; for (const z of ['clairiere', 'marais', 'col']) this.save.zones[z] = { best: 9, cleared: true, runs: 3 }; this.save.stats.extracted = 6; this.save.upgrades = { meche: 2, tisonnier: 1, foyer: 2 }; }
-    if (q.get('run') === 'hub') { this.hub.open(); return; }
+    if (q.get('run') === 'hub') { this.state = 'hub'; if (q.get('ending')) this.hub.ending(); else this.hub.open(); return; }
     this.startRun(q.get('run'));
     const sim = this.run.sim;
     if (q.get('speed')) this.speed = Number(q.get('speed'));
     if (q.get('wave')) { sim.wave = Number(q.get('wave')); sim.wavesCleared = sim.wave; sim.braise += sim.wave * 4; sim.nextWave = sim._makeWave(sim.wave); }
+    if (q.get('end')) {
+      // force une fin de veillée pour vérifier les écrans de bilan
+      setTimeout(() => {
+        sim.bag.ferraille = 240; sim.bag.noyaux = 1; sim.bag.cards = ['bobine', 'cloueuse']; sim.wavesCleared = 5; sim.stats.kills = 61; sim.stats.dmg = { mortier: 900, cloueuse: 420, allumette: 80 };
+        const e = q.get('end');
+        if (e === 'perdu') { sim.flame = 0; sim._end('perdu'); } else if (e === 'gagne') { sim.bossDown = true; sim.wave = sim.zone.waves; sim.wavesCleared = sim.zone.waves; sim._end('gagne'); } else { sim.phase = 'choix'; sim.leave(); }
+      }, 1500);
+    }
     if (q.get('auto')) {
       const { botPrep, botWave } = await import('./bot.js');
       const r = this.run;
@@ -241,11 +251,15 @@ class Game {
     const sh = this.shakeAmt * this.shakeAmt;
     const cam = this.camera;
     cam.position.copy(c.pos);
+    this.camKick = Math.max(0, (this.camKick || 0) - dt * 0.75);
+    const ck = this.camKick * this.camKick * (3 - 2 * this.camKick);
+    cam.position.y += ck * 1.6; cam.position.z += ck * 2.2;
     cam.position.x += Math.sin(this.t * 0.5) * 0.05 + this.ptr.x * 0.12 + (Math.random() - 0.5) * sh * 0.5;
     cam.position.y += Math.sin(this.t * 0.37) * 0.04 + (Math.random() - 0.5) * sh * 0.5;
     if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
-    cam.lookAt(c.tgt.x + this.ptr.x * 0.25, c.tgt.y - this.ptr.y * 0.15, c.tgt.z);
+    cam.lookAt(c.tgt.x + this.ptr.x * 0.25, c.tgt.y - this.ptr.y * 0.15 + ck * 1.2, c.tgt.z - ck * 2.6);
     this.psx.postUniforms.uShake.value = sh;
+    if (this.psx.postUniforms.uFlashAmt) this.psx.postUniforms.uFlashAmt.value = Math.max(0, this.psx.postUniforms.uFlashAmt.value - dt * 2.4);
     // le Cirier suit le curseur du regard, ou la maquette
     if (run && run.look) this.cabin.host.lookAt(run.look.x, run.look.y, run.look.z); else this.cabin.host.lookAt(c.pos.x + this.ptr.x * 4, c.pos.y - 1, c.pos.z);
     this.psx.render(this.scene, cam);
@@ -354,6 +368,7 @@ class Game {
       onLoot: (n, kind) => { this.audio.sfx(kind === 'noyau' ? 'loot_core' : 'loot', { vol: 0.5 }); this.run.shownBag = Math.min(sim.bag.ferraille, (this.run.shownBag || 0) + n); },
       onEvent: (ev) => this.onSimEvent(ev),
       onBoss: (e) => this.onBoss(e),
+      onFlash: (f, color) => { const u = this.psx.postUniforms; if (u.uFlashAmt) { u.uFlashAmt.value = Math.max(u.uFlashAmt.value, f * this.save.options.shake); u.uFlashColor.value.set(color); } },
       bagPos: new THREE.Vector3(5.4, 0.7, -1),
       candlePos: this.cabin.candle.position,
     });
@@ -412,10 +427,11 @@ class Game {
     if (sim.phase === 'prep') {
       if (!tut || r.tuto.step === 2) acts.push({ id: 'bell', label: sim.nextWave && sim.nextWave.boss ? 'Sonner : BOSS' : 'Sonner la cloche', sub: 'vague ' + (sim.wave + 1), cls: sim.nextWave && sim.nextWave.boss ? 'rouge' : 'or' });
       if (!r.tuto || r.tuto.step >= 9) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
-    } else if (sim.phase === 'vague' && !r.tuto) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
-    ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell'));
+    } else if (sim.phase === 'vague' && (!r.tuto || r.tuto.step >= 9)) { acts.push({ id: 'attise', label: 'Attiser', sub: sim.stoked ? (sim.stoke > 0 ? 'tes tourelles s\'emballent' : 'déjà fait cette vague') : 'une fois par vague', cls: sim.stoked ? 'petit' : 'rouge', disabled: sim.stoked }); acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw }); }
+    ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell' || a.id === 'attise'));
     if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen);
     else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…'); } else ui.setWaveBox(null);
+    ui.setRelics([...sim.relics].map((id) => RELICS[id]), sim.phase === 'prep' || sim.phase === 'vague');
     // bougie et danger
     this.cabin.candle.setLevel(sim.flame / sim.flameMax);
     if (this.cabin.setLoot) this.cabin.setLoot(Math.min(1, 0.15 + r.shownBag / 260));
@@ -522,6 +538,7 @@ class Game {
     switch (a) {
       case 'bell': if (r && r.sim.startWave()) { this.clearSel(); } break;
       case 'draw': if (r && r.sim.buyDraw()) this.audio.sfx('card_draw'); else this.audio.sfx('ui_error'); break;
+      case 'attise': if (r && r.sim.attise()) { this.cabin.candle.flare(2); this.cabin.host.setMood('amuse'); } break;
       case 'speed': this.speed = this.speed === 1 ? 2 : 1; this.save.options.speed = this.speed; this.persist(); this.ui._hudKey = ''; break;
       case 'menu': this.pauseMenu(); break;
       case 'cast': if (r && r.sel >= 0) this.playSel(null); break;
@@ -530,17 +547,20 @@ class Game {
     }
   }
   onKey(e) {
+    if (e.key === 'Escape' && this.state === 'hub' && !this.run) { const b = this.ui.el.screen.querySelector('[data-a="back"]'); if (b) b.click(); return; }
     if (e.key === 'Escape') { if (this.ui.modalOpen && this._pauseOpen) { this.closePause(); } else if (this.run && !this.ui.modalOpen && !this.run.sim.outcome) { if (this.run.sel >= 0 || this.run.selUnit) this.clearSel(); else this.pauseMenu(); } }
     if (!this.run || this.ui.modalOpen || this.run.sim.outcome) return;
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (this.ui.talking && this.ui.el.dlg.onclick) this.ui.el.dlg.onclick(); else this.onAct('bell'); }
     if (e.key >= '1' && e.key <= '8') this.selectCard(Number(e.key) - 1 === this.run.sel ? -1 : Number(e.key) - 1);
     if (e.key === 'f' || e.key === 'F') this.onAct('speed');
     if (e.key === 'p' || e.key === 'P') this.onAct('draw');
+    if (e.key === 'a' || e.key === 'A') this.onAct('attise');
   }
   pauseMenu() {
     if (!this.run || this.run.sim.outcome) return;
     this.paused = true; this._pauseOpen = true;
     this.ui.modal(`<div class="panel" style="width:min(420px,100%)"><h2>Pause</h2><p class="quote">« Je ne bouge pas. Elles non plus. Profite. »</p>
+      <p class="legend">Carrés au-dessus des machines : <i style="background:#ff8a1a"></i>brûlure <i style="background:#5a3a8a"></i>huile <i style="background:#6fe0f0"></i>gel <i style="background:#b8622a"></i>rouille <i style="background:#ffe14a"></i>étourdie <i style="background:#7ab648"></i>poison <i style="background:#f0ead8"></i>marquée</p>
       <div class="col"><button class="btn or" data-a="resume">Reprendre</button><button class="btn" data-a="options">Réglages</button><button class="btn rouge" data-a="quit">Abandonner la veillée<span class="sub">tout le sac est perdu</span></button></div></div>`, {
       resume: () => this.closePause(),
       options: () => { this.ui.closeModal(); this.hub.options(() => this.pauseMenu(), true); },
@@ -560,6 +580,7 @@ class Game {
       case 'refus': this.ui.toast(ev.why); A.sfx('card_invalid'); break;
       case 'wave_start': {
         A.sfx('bell'); host.gesture('cloche'); if (this.cabin.ringBell) this.cabin.ringBell();
+        if (!this.portrait) this.camKick = 1;
         const boss = ev.boss;
         this.ui.banner(boss ? ENEMIES[boss].name : 'Vague ' + (sim.wave + 1), boss ? 'Il arrive.' : pickLine('bell'), boss ? 'boss' : '');
         A.music(boss ? 'boss' : 'wave');
@@ -585,11 +606,14 @@ class Game {
         break;
       }
       case 'remove': if (ev.reason === 'mort') this.bark('unitDead'); break;
+      case 'attise': A.sfx('flame'); A.sfx('ritual_cast', { pitch: 1.3 }); this.ui.banner('Attisé !', 'tes tourelles tirent plus vite', 'petit'); break;
       case 'embrase': this.bark('oilFire', false, 'amuse'); break;
       case 'rituel': if (ev.id === 'recel') this.bark('greed', true, 'avide'); if (ev.id === 'pacte') host.gesture('prendre'); break;
       case 'reward': setTimeout(() => this.rewardModal(), 900); break;
       case 'choice': setTimeout(() => this.choiceModal(), sim.wavesCleared % 2 === 1 ? 300 : 1100); break;
       case 'gain_card': A.sfx('reward'); break;
+      case 'gain_relic': A.sfx('secret'); this.ui.toast(RELICS[ev.id].name + ' : ' + RELICS[ev.id].text); break;
+      case 'relic': if (ev.id === 'cire') { this.ui.toast('Cire d\'abeille : la porte tient bon.'); A.sfx('shield_hit'); } break;
       case 'prep': host.gesture('donner'); break;
       case 'end': setTimeout(() => this.endRun(ev.res), ev.outcome === 'perdu' ? 400 : 1300); break;
     }
@@ -601,6 +625,14 @@ class Game {
     const sim = r.sim; const o = sim.rewardOptions;
     this.cabin.host.gesture('donner'); this.cabin.host.setMood('amuse');
     this.audio.sfx('card_flip');
+    if (sim.rewardKind === 'breloque') {
+      this.ui.modal(`<div class="panel"><h2>Le Cirier vide ses poches</h2><p class="quote">« ${pickLine('relic')} »</p>
+        <div class="relics-row">${o.map((id, i) => { const b = RELICS[id]; return `<button class="relic" data-a="pick" data-v="${i}"><img src="${thumb(b.icon)}" alt=""><b>${b.name}</b><span>${b.text}</span></button>`; }).join('')}</div>
+        <p>Une breloque agit jusqu'à la fin de cette veillée. Elle ne quitte pas la table.</p></div>`, {
+        pick: (v) => { this.ui.closeModal(); sim.pickReward(Number(v)); },
+      });
+      return;
+    }
     const line = r.tuto ? 'Prends-en une. Si tu repars vivant, elle est à toi pour toujours.' : pickLine('reward');
     this.ui.modal(`<div class="panel"><h2>Le Cirier te tend trois cartes</h2><p class="quote">« ${line} »</p>
       <div class="cards-row">${o.map((id, i) => `<div data-a="pick" data-v="${i}">${cardHTML(id, { big: true, level: sim.cardLevel(id) })}${this.save.collection[id] ? '' : '<p class="gold" style="text-align:center;margin:2px 0 0">nouvelle</p>'}</div>`).join('')}</div>
@@ -616,7 +648,7 @@ class Game {
     const mult = sim.mult(); const now = Math.round(sim.bag.ferraille * mult);
     const next = sim.nextWave; const sum = waveSummary(next);
     const prime = Math.round(15 * (z.lootMul || 1));
-    const braise = sim.meta.braiseWave + Math.floor(sim.wave / 3);
+    const braise = sim.waveBraise();
     const burn = sim.stayCost();
     this.cabin.host.setMood('avide');
     const last = sim.wave === z.waves - 1;
@@ -657,7 +689,7 @@ class Game {
     const r = this.run; if (!r) return;
     const A = this.audio, host = this.cabin.host, save = this.save;
     this.ui.closeModal(); this.ui.hush(); this.clearSel(); this.ui.clearGhost(); this.speedHold = false;
-    this.ui.hide('hand', 'actions', 'wave', 'detail'); this.ui.pointer(null);
+    this.ui.hide('hud', 'hand', 'actions', 'wave', 'detail'); this.ui.pointer(null); this.ui.setRelics([], false);
     const lost = res.outcome === 'perdu';
     // applique le résultat à la sauvegarde
     const zs = save.zones[res.zone] || (save.zones[res.zone] = { best: 0, cleared: false, runs: 0 });
@@ -690,7 +722,7 @@ class Game {
     const title = lost ? 'La flamme est morte' : res.outcome === 'gagne' ? z.name + ' : nettoyée' : 'Tu repars vivant';
     const nextZone = first ? ZONES[ZONES.indexOf(z) + 1] : null;
     this.ui.modal(`<div class="panel"><h2 class="${lost ? 'danger' : ''}">${title}</h2>
-      <p>${z.name} · ${res.wavesCleared} vague${res.wavesCleared > 1 ? 's' : ''} repoussée${res.wavesCleared > 1 ? 's' : ''} · ${res.kills} machines détruites</p>
+      <p>${z.name} · ${res.wavesCleared} vague${res.wavesCleared > 1 ? 's' : ''} repoussée${res.wavesCleared > 1 ? 's' : ''} · ${res.kills} machine${res.kills > 1 ? 's' : ''} détruite${res.kills > 1 ? 's' : ''}</p>
       <div class="tally">
         <span>Ferraille ramassée</span><span>${res.raw}</span>
         ${lost ? `<span class="danger">Gardée par le Cirier</span><span class="danger">−${res.raw - res.ferraille}</span>${res.lostCards.length ? `<span class="danger">Cartes perdues</span><span class="danger">${res.lostCards.length}</span>` : ''}`
@@ -698,7 +730,7 @@ class Game {
         <span class="tot">${lost ? 'Tu gardes' : 'Dans ta poche'}</span><span class="tot">${res.ferraille + dupeFer}</span>
       </div>
       ${res.top && res.top.length ? `<p>Tes meilleures cartes : ${res.top.map((t) => `<b class="gold">${CARDS[t.id].name}</b> (${t.dmg})`).join(', ')}.${res.combos ? ` ${res.combos} synergie${res.combos > 1 ? 's' : ''} déclenchée${res.combos > 1 ? 's' : ''}.` : ''}</p>` : ''}
-      ${newCards.length ? `<h3>Nouvelles cartes</h3><div class="cards-row">${newCards.map((id) => cardHTML(id, { big: false })).join('')}</div>` : ''}
+      ${newCards.length ? `<h3>Nouvelles cartes</h3><div class="cards-row">${newCards.map((id) => cardHTML(id, { big: true })).join('')}</div>` : ''}
       ${first ? `<h3 class="gold">${z.final ? 'Le Cratère est tombé.' : 'Le maître des lieux est tombé.'}</h3><p>${nextZone ? 'Nouvelle zone ouverte : <b class="gold">' + nextZone.name + '</b>. ' : ''}Quelque chose a bougé dans la cabane.</p>` : ''}
       ${lost && !save.upgrades.sac ? '<p>Un <b class="gold">Double fond</b>, à l\'établi, sauverait une part du sac la prochaine fois.</p>' : ''}
       <div class="row"><button class="btn or" data-a="ok">Retour à la cabane</button></div></div>`, {

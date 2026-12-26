@@ -7,7 +7,7 @@ export const ROWS = 9;
 export const ZONES = [
   {
     id: 'clairiere', name: 'La Clairière', sub: 'Là où tout a commencé à tomber.',
-    hpMul: 1.3, lootMul: 1, waves: 8, boss: 'glas', unlock: null,
+    hpMul: 1.65, lootMul: 1, waves: 8, boss: 'glas', unlock: null,
     // points de passage (coins) de chaque chemin, du largage à la cabane
     paths: [[[1, 0], [1, 2], [5, 2], [5, 5], [2, 5], [2, 7], [3, 7], [3, 8]]],
     blocks: [[6, 0], [3, 0], [0, 4], [3, 3], [6, 7], [0, 8], [4, 6]],
@@ -19,7 +19,7 @@ export const ZONES = [
   },
   {
     id: 'marais', name: 'Le Marais aux Épaves', sub: 'Elles rouillent. Puis elles se relèvent.',
-    hpMul: 1.95, lootMul: 1.5, waves: 9, boss: 'enclume', unlock: 'clairiere',
+    hpMul: 2.25, lootMul: 1.5, waves: 9, boss: 'enclume', unlock: 'clairiere',
     paths: [
       [[0, 0], [0, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
       [[6, 0], [6, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
@@ -33,25 +33,25 @@ export const ZONES = [
   },
   {
     id: 'col', name: 'Le Col Blanc', sub: 'Le froid conserve tout. Même elles.',
-    hpMul: 2.7, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
+    hpMul: 2.9, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
     paths: [[[5, 0], [5, 1], [1, 1], [1, 3], [5, 3], [5, 5], [1, 5], [1, 7], [3, 7], [3, 8]]],
     blocks: [[0, 0], [6, 2], [3, 2], [0, 4], [3, 4], [6, 6], [3, 6], [6, 8], [0, 8]],
     decor: { ground: 'neige', props: ['sapin_neige', 'rocher_neige', 'congere', 'sapin_neige', 'rocher_neige'], border: ['sapin_neige', 'rocher_neige', 'congere'] },
-    palette: { ground: 0xaebccc, ground2: 0x9cacc0, path: 0x5a4838, path2: 0x524234, edge: 0x241c18, chev: 0xa89478, drop: 0x2c2420, fog: 0x080a10, accent: 0x8ab0d8, amb: [0.12, 0.13, 0.17] },
+    palette: { ground: 0xb2c4de, ground2: 0x9fb2d0, path: 0x5a4838, path2: 0x524234, edge: 0x241c18, chev: 0xa89478, drop: 0x2c2420, fog: 0x080a10, accent: 0x8ab0d8, amb: [0.12, 0.13, 0.17] },
     weather: 'neige', mods: { slowMul: 1.3, freezeMul: 1.4 }, modText: 'Grand froid : gel et ralentissements sont plus forts. L\'huile fige : elle ne ralentit plus.',
     pool: [['glaneur', 0], ['levrier', 0], ['bourdon', 0], ['blinde', 1], ['spectre', 2], ['bouclier', 3], ['soudeur', 3], ['belier', 5], ['obusier', 6], ['couveuse', 2], ['brouilleur', 4]],
     intro: 'Là-haut, on entend le ciel grincer.',
   },
   {
     id: 'cratere', name: 'Le Cratère', sub: 'L\'endroit exact où la première est tombée.',
-    hpMul: 3.0, lootMul: 3, waves: 12, boss: 'archange', unlock: 'col', final: true,
+    hpMul: 3.9, lootMul: 3, waves: 12, boss: 'archange', unlock: 'col', final: true,
     paths: [
       [[1, 0], [1, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
       [[5, 0], [5, 2], [3, 2], [3, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
     ],
     blocks: [[3, 0], [0, 2], [6, 3], [3, 6], [0, 6], [1, 8], [6, 8], [2, 1]],
     decor: { ground: 'cendre', props: ['pic_cendre', 'debris', 'os_geant', 'pic_cendre', 'debris'], border: ['pic_cendre', 'debris', 'os_geant'] },
-    palette: { ground: 0x2c282e, ground2: 0x242026, path: 0x9c8468, path2: 0x90795e, edge: 0xff6a1e, edgeGlow: 0.75, chev: 0x54402e, drop: 0x3a2a22, fog: 0x0a0504, accent: 0xe8905a, amb: [0.20, 0.17, 0.17] },
+    palette: { ground: 0x2c282e, ground2: 0x242026, path: 0x9c8468, path2: 0x90795e, edge: 0xe85a18, edgeGlow: 0.6, chev: 0x54402e, drop: 0x3a2a22, fog: 0x0a0504, accent: 0xe8905a, amb: [0.20, 0.17, 0.17] },
     weather: 'cendres', mods: { burnDps: 1.4, carnage: 3 }, modText: 'Cendres chaudes : les brûlures cuisent plus fort, et un carnage (3 machines d\'un coup) rend une braise.',
     pool: [['glaneur', 0], ['levrier', 0], ['bourdon', 0], ['blinde', 0], ['couveuse', 1], ['spectre', 1], ['bouclier', 2], ['soudeur', 2], ['brouilleur', 2], ['belier', 3], ['obusier', 4], ['mante', 5]],
     bossAt: { 4: 'glas', 8: 'enclume', 11: 'archange' },
