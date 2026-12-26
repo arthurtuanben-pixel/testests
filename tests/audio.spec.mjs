@@ -104,6 +104,7 @@ try {
     const buf = new Float32Array(an.fftSize), sr = an.context.sampleRate, blk = Math.round(sr * 0.02);
     window.probe = {
       peak: 0,
+      now: () => an.context.currentTime,
       // Mesure les `ms` dernières millisecondes : crête, meilleur RMS par bloc de 20 ms, RMS du dernier bloc de 60 ms.
       read(ms) {
         an.getFloatTimeDomainData(buf);
@@ -135,11 +136,14 @@ try {
       // silence complet d'abord : plus aucune voix, queue de réverbe retombée
       for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > floor) && w < 4000; w += 20) await sleep(20);
       const pre = probe.read(60).tail, t0 = performance.now();
+      let mark = probe.now();
       audio.sfx(name);
       let peak = 0, rms = 0, dur = 0;
       for (;;) {
         await sleep(20);
-        const el = performance.now() - t0, m = probe.read(Math.min(el, 70));
+        // fenêtre calée sur l'horloge audio (le rendu peut être en avance sur l'horloge murale)
+        const el = performance.now() - t0, at = probe.now(), m = probe.read((at - mark) * 1000 + 40);
+        mark = at;
         peak = Math.max(peak, m.peak); rms = Math.max(rms, m.rms);
         if (m.tail > floor) dur = el;
         if ((el > 60 && audio._debugStats().voices === 0 && m.tail < floor) || el > 6000) break;

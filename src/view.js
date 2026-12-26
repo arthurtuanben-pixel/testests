@@ -199,6 +199,7 @@ export class View {
         pod.visible = true; pod.position.y = 16;
         for (const m of pod.userData.mats) m.uniforms.uDissolve.value = 0;
         this.pods.push({ pod, t: 0, x: ev.x, z: ev.z });
+        this._line([new THREE.Vector3(ev.x + 2.5, 17, ev.z - 3), new THREE.Vector3(ev.x + 1.2, 8, ev.z - 1.4), new THREE.Vector3(ev.x, BOARD_Y + 0.3, ev.z)], 0xffa050, 0.85, 0.12);
         A.sfx('pod_incoming');
         break;
       }
@@ -266,6 +267,7 @@ export class View {
         if (ev.dmg >= 25) this.h.floater(V.set(ev.e.x, this._ey(ev.e) + 0.4, ev.e.z), String(Math.round(ev.dmg)), ev.fire ? 'fire' : 'dmg');
         break;
       }
+      case 'combo': { const v = this.enemies.get(ev.e.uid); if (!v) break; const y = this._ey(ev.e); this.h.floater(V.set(ev.e.x, y + 0.7, ev.e.z), ev.k === 'huile' ? 'Huile + feu ×2' : 'Gelée : éclat ×1,5', ev.k === 'huile' ? 'fire combo' : 'cold combo'); P.burst(ev.e.x, y, ev.e.z, 10, 2.2, 0.5, 0.09, ev.k === 'huile' ? 0xffb030 : 0xbfefff, 2); break; }
       case 'dot': { const v = this.enemies.get(ev.e.uid); if (v && ev.fire) { v.flash = Math.max(v.flash, 0.35); } break; }
       case 'status': {
         const e = ev.e; const y = this._ey(e);
@@ -307,6 +309,7 @@ export class View {
         if (v) v.flash = 0.6;
         break;
       }
+      case 'braise': this.h.floater(V.set(ev.e.x, this._ey(ev.e) + 0.9, ev.e.z), '+1 braise', 'braise'); { const c = this.h.candlePos; if (c) P.fly(ev.e.x, this._ey(ev.e), ev.e.z, c.x, c.y, c.z, 0.7, 0.12, 0xff7a1a, null); } break;
       case 'crush': this.h.floater(V.set(ev.u.x, BOARD_Y + 0.6, ev.u.z), 'Écrasé !', 'bad'); break;
       case 'embrase': P.burst(ev.u.x, BOARD_Y + 0.1, ev.u.z, 20, 1.5, 0.9, 0.1, 0xff7a1a, -1); A.sfx('flame'); this.h.floater(V.set(ev.u.x, BOARD_Y + 0.7, ev.u.z), 'Embrasée !', 'fire'); break;
       case 'pool': this._ring(ev.x, ev.z, ev.r, 0xe8d9a8, 0.8); break;

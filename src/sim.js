@@ -26,6 +26,7 @@ export class Sim {
    */
   constructor(opts) {
     this.zone = opts.zone;
+    this.mods = opts.zone.mods || {};
     this.rand = mulberry(opts.seed ?? 1);
     this.levels = opts.levels || {};
     this.opts = opts;
@@ -331,8 +332,10 @@ export class Sim {
     if (!e.alive) return 0;
     let dmg = amount;
     const st = e.st;
-    if (src.fire && st.oil > 0) dmg *= 2;
-    if (st.frozen > 0 && !src.fire && src.kind !== 'dot') dmg *= 1.5;
+    let combo = null;
+    if (src.fire && st.oil > 0) { dmg *= 2; combo = 'huile'; }
+    if (st.frozen > 0 && !src.fire && src.kind !== 'dot') { dmg *= 1.5; combo = 'eclat'; }
+    if (combo && src.kind !== 'dot' && this.time - (e.comboT || -9) > 1.6) { e.comboT = this.time; this.stats.combos = (this.stats.combos || 0) + 1; this.events.push({ t: 'combo', e, k: combo }); }
     if (st.mark > 0) dmg *= 1.3;
     if (st.rust > 0) dmg *= 1.25;
     let shield = false;
@@ -352,13 +355,14 @@ export class Sim {
   apply(e, ap, src = {}) {
     if (!ap || !e.alive) return;
     const st = e.st; const boss = e.def.boss;
-    if (ap.burn) { st.burn = Math.max(st.burn, ap.burn[1]); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
+    const M = this.mods;
+    if (ap.burn) { st.burn = Math.max(st.burn, ap.burn[1] * (M.burnDur || 1)); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1) * (M.burnDps || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
     if (ap.poison) { st.poison = Math.max(st.poison, ap.poison[1]); st.poisonDps = Math.max(st.poisonDps, ap.poison[0] * (src.mul || 1)); st.poisonCard = src.card || st.poisonCard; }
     if (ap.oil) { if (st.oil <= 0) this.events.push({ t: 'status', e, s: 'oil' }); st.oil = Math.max(st.oil, ap.oil); }
-    if (ap.slow) { if (ap.slow[0] >= st.slowAmt || st.slow <= 0) st.slowAmt = ap.slow[0] * (boss ? 0.5 : 1); st.slow = Math.max(st.slow, ap.slow[1]); }
+    if (ap.slow) { const amt = Math.min(0.8, ap.slow[0] * (M.slowMul || 1)) * (boss ? 0.5 : 1); if (amt >= st.slowAmt || st.slow <= 0) st.slowAmt = amt; st.slow = Math.max(st.slow, ap.slow[1]); }
     if (ap.rust) { if (st.rust <= 0) this.events.push({ t: 'status', e, s: 'rust' }); st.rust = Math.max(st.rust, ap.rust); }
     if (ap.stun) { const d = ap.stun * (boss ? 0.3 : 1); if (st.stun < d) { st.stun = d; this.events.push({ t: 'status', e, s: 'stun' }); } }
-    if (ap.freeze) { const d = ap.freeze * (boss ? 0.3 : 1); st.stun = Math.max(st.stun, d); st.frozen = Math.max(st.frozen, d); this.events.push({ t: 'status', e, s: 'freeze' }); }
+    if (ap.freeze) { const d = ap.freeze * (M.freezeMul || 1) * (boss ? 0.3 : 1); st.stun = Math.max(st.stun, d); st.frozen = Math.max(st.frozen, d); this.events.push({ t: 'status', e, s: 'freeze' }); }
     if (ap.mark) st.mark = Math.max(st.mark, ap.mark);
   }
   kill(e, src = {}) {
@@ -380,6 +384,7 @@ export class Sim {
     if (e.def.elite) this.braise += 1;
     if (e.def.boss) { this.braise += 3; this.bossDown = true; }
     this.stats.kills++;
+    if (!e.def.boss && !e.def.elite && this.stats.kills % (this.mods.braiseKills || 10) === 0) { this.braise += 1; this.events.push({ t: 'braise', e, n: 1 }); }
     this.events.push({ t: 'death', e, loot, noyaux, rich: mul > 1 || bonus > 0 });
     if (e.def.special === 'couvee') this._brood(e, e.def.brood, 'tique');
   }
@@ -470,7 +475,7 @@ export class Sim {
       }
       // déplacement
       let sp = def.speed;
-      if (st.oil > 0) sp *= 0.75;
+      if (st.oil > 0 && !this.mods.slowMul) sp *= 0.75;
       if (st.slowAmt > 0) sp *= 1 - st.slowAmt;
       for (const pl of this.pools) if (!this.isFlying(e) && dist2(e, pl.x, pl.z) <= pl.r * pl.r) { sp *= 1 - pl.slow; break; }
       const prev = e.d;
@@ -622,7 +627,7 @@ export class Sim {
           case 'chain': {
             const pts = [{ x: u.x, z: u.z }];
             const hit = new Set(); let cur = tgt; let d = dmg;
-            let jumps = def.chain + u.chainAdd + (tgt.st.rust > 0 ? 1 : 0);
+            let jumps = def.chain + u.chainAdd + (tgt.st.rust > 0 ? 1 : 0) + (this.mods.chain || 0);
             while (cur && jumps-- > 0) {
               hit.add(cur); pts.push({ x: cur.x, z: cur.z, fly: this.isFlying(cur) });
               this.damage(cur, d, src); d *= 0.8;
@@ -779,6 +784,8 @@ export class Sim {
     if (outcome === 'perdu') res = { outcome, mult: 0, raw: this.bag.ferraille, ferraille: Math.floor(this.bag.ferraille * this.meta.insurance), noyaux: 0, cards: [], lostCards: this.bag.cards, lostNoyaux: this.bag.noyaux };
     else res = { outcome, mult, raw: this.bag.ferraille, ferraille: Math.round(this.bag.ferraille * mult), noyaux: this.bag.noyaux, cards: [...this.bag.cards] };
     res.wavesCleared = this.wavesCleared; res.zone = this.zone.id; res.kills = this.stats.kills; res.boss = this.bossDown;
+    res.top = Object.entries(this.stats.dmg).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, d]) => ({ id, dmg: Math.round(d) }));
+    res.combos = this.stats.combos || 0;
     this.result = res;
     this.events.push({ t: 'end', outcome, res });
   }

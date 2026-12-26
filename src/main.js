@@ -93,6 +93,7 @@ class Game {
     c.addEventListener('pointerleave', () => { if (this.run) this.run.board.hover(null); });
     document.addEventListener('pointerdown', () => this.firstGesture(), { once: false, capture: true });
     addEventListener('keydown', (e) => this.onKey(e));
+    addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.run && !this.ui.modalOpen) this.clearSel(); });
     this.cabin.candle.setLit(true, true); this.cabin.host.eyes(1);
     requestAnimationFrame((n) => { this.last = n; this.loop(n); });
     document.getElementById('boot').classList.add('out');
@@ -371,7 +372,7 @@ class Game {
     this.audio.music('prep'); this.audio.setIntensity(0);
     this.psx.postUniforms.uDesat.value = 0; this.psx.postUniforms.uPulse.value = 0;
     save.stats.runs++; this.persist();
-    if (tutorial) this.tutorial(); else { this.ui.banner(zone.name, zone.sub); this.bark('zone.' + zone.id, true); }
+    if (tutorial) this.tutorial(); else { this.ui.banner(zone.name, zone.sub); this.bark('zone.' + zone.id, true); if (zone.modText && zone !== ZONES[0]) setTimeout(() => { if (this.run && this.run.zone === zone) this.ui.toast(zone.modText); }, 3200); }
   }
   endRunScene() {
     const r = this.run; if (!r) return;
@@ -673,6 +674,7 @@ class Game {
     : `<span>Prime de veillée</span><span>× ${fr(res.mult)}</span>${res.noyaux ? `<span class="cold">Noyaux de séraphe</span><span class="cold">+${res.noyaux}</span>` : ''}${dupeFer ? `<span>Cartes en double fondues</span><span>+${dupeFer}</span>` : ''}`}
         <span class="tot">${lost ? 'Tu gardes' : 'Dans ta poche'}</span><span class="tot">${res.ferraille + dupeFer}</span>
       </div>
+      ${res.top && res.top.length ? `<p>Tes meilleures cartes : ${res.top.map((t) => `<b class="gold">${CARDS[t.id].name}</b> (${t.dmg})`).join(', ')}.${res.combos ? ` ${res.combos} synergie${res.combos > 1 ? 's' : ''} déclenchée${res.combos > 1 ? 's' : ''}.` : ''}</p>` : ''}
       ${newCards.length ? `<h3>Nouvelles cartes</h3><div class="cards-row">${newCards.map((id) => cardHTML(id, { big: false })).join('')}</div>` : ''}
       ${first ? `<h3 class="gold">${z.final ? 'Le Cratère est tombé.' : 'Le maître des lieux est tombé.'}</h3><p>${nextZone ? 'Nouvelle zone ouverte : <b class="gold">' + nextZone.name + '</b>. ' : ''}Quelque chose a bougé dans la cabane.</p>` : ''}
       ${lost && !save.upgrades.sac ? '<p>Un <b class="gold">Double fond</b>, à l\'établi, sauverait une part du sac la prochaine fois.</p>' : ''}
