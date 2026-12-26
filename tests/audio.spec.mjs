@@ -129,11 +129,11 @@ try {
 
   // 3. Chaque sfx, un par un, jusqu'au retour au silence.
   phase('Effets sonores');
-  const table = await page.evaluate(async ({ list, FLOOR }) => {
+  const table = await page.evaluate(async ({ list, floor }) => {
     const { audio, probe, sleep } = window, out = [];
     for (const name of list) {
       // silence complet d'abord : plus aucune voix, queue de réverbe retombée
-      for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > FLOOR) && w < 4000; w += 20) await sleep(20);
+      for (let w = 0; (audio._debugStats().voices > 0 || probe.read(60).tail > floor) && w < 4000; w += 20) await sleep(20);
       const pre = probe.read(60).tail, t0 = performance.now();
       audio.sfx(name);
       let peak = 0, rms = 0, dur = 0;
@@ -141,13 +141,13 @@ try {
         await sleep(20);
         const el = performance.now() - t0, m = probe.read(Math.min(el, 70));
         peak = Math.max(peak, m.peak); rms = Math.max(rms, m.rms);
-        if (m.tail > FLOOR) dur = el;
-        if ((el > 60 && audio._debugStats().voices === 0 && m.tail < FLOOR) || el > 6000) break;
+        if (m.tail > floor) dur = el;
+        if ((el > 60 && audio._debugStats().voices === 0 && m.tail < floor) || el > 6000) break;
       }
       out.push({ name, pre, peak, rms, dur: Math.round(dur) });
     }
     return out;
-  }, { list: SFX, FLOOR });
+  }, { list: SFX, floor: FLOOR });
   if (SHOW_TABLE) {
     for (const r of table) console.log(`    ${r.name.padEnd(16)} crête ${r.peak.toFixed(3)}  rms ${r.rms.toFixed(3)}  durée ${String(r.dur).padStart(4)} ms  (avant ${r.pre.toFixed(4)})`);
   }
@@ -183,7 +183,7 @@ try {
     const burst = probe.peak;
     return { spam, maxVoices, burst, voiceRms };
   }, SFX);
-  if (rob.spam > 2) fail(`anti-spam inefficace : ${rob.spam} voix pour 50 appels simultanés`); else ok('anti-spam : 50 appels simultanés → 1 voix');
+  if (rob.spam !== 1) fail(`anti-spam inefficace : ${rob.spam} voix pour 50 appels simultanés`); else ok('anti-spam : 50 appels simultanés → 1 voix');
   if (rob.maxVoices > 24) fail(`polyphonie dépassée : ${rob.maxVoices} voix`); else ok(`polyphonie plafonnée (${rob.maxVoices} voix pour ${SFX.length} sfx simultanés, crête ${rob.burst.toFixed(3)})`);
   if (!(rob.voiceRms > SFX_RMS_MIN)) fail(`voice() sans signal (rms ${rob.voiceRms.toFixed(4)})`); else ok(`voice() audible (rms ${rob.voiceRms.toFixed(3)})`);
 
@@ -191,7 +191,7 @@ try {
   phase('Musique et ambiance');
   const mus = await page.evaluate(async (tracks) => {
     const { audio, probe, sleep } = window, out = [];
-    for (let w = 0; w < 6000 && (probe.read(60).tail > 0.004 || audio._debugStats().voices > 0); w += 100) await sleep(100);
+    for (let w = 0; w < 6000 && (probe.read(60).tail > 0.004 || audio._debugStats().voices > 0); w += 50) await sleep(50);
     const leftover = audio._debugStats().voices;
     for (const tr of tracks) {
       audio.setIntensity(0); audio.music(tr); audio.music(tr);

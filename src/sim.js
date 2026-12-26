@@ -299,7 +299,7 @@ export class Sim {
   spawn(type, path, d = 0) {
     const def = ENEMIES[type];
     const z = this.zone;
-    const hpMul = def.boss ? (z.final ? 1.6 : 1) : z.hpMul * (1 + 0.07 * this.wave);
+    const hpMul = def.boss ? (z.final && this.wave === z.waves - 1 ? 1.3 : 1) : z.hpMul * (1 + 0.1 * this.wave);
     const e = {
       uid: this.uid++, id: type, def, path, d, x: 0, z: 0, hp: Math.round(def.hp * hpMul), maxHp: Math.round(def.hp * hpMul),
       armor: def.armor || 0, fly: !!def.fly, grounded: 0, off: (this.rand() - 0.5) * (def.boss ? 0 : 0.42),
@@ -371,7 +371,7 @@ export class Sim {
       if (u.def.special === 'aimant' && dist2(e, u.x, u.z) <= u.def.radius ** 2) mul = Math.max(mul, u.def.lootMul);
     }
     if (src.unit && src.unit.def.killLoot) bonus += src.unit.def.killLoot;
-    loot = Math.ceil(loot * mul) + bonus;
+    loot = Math.ceil(loot * mul * (this.zone.lootMul || 1)) + bonus;
     this.bag.ferraille += loot;
     let noyaux = e.def.noyaux || 0;
     if (e.def.elite) noyaux += 1;

@@ -1,14 +1,14 @@
 // Méta-progression : améliorations de la cabane, secrets, répliques du Cirier. Données pures.
 
 export const UPGRADES = [
-  { id: 'meche', name: 'Mèche tressée', text: '+1 flamme au départ.', cost: [70, 170, 320], noyaux: [0, 1, 2] },
-  { id: 'foyer', name: 'Foyer garni', text: '+1 braise au départ.', cost: [60, 150], noyaux: [0, 0] },
-  { id: 'tisonnier', name: 'Tisonnier', text: '+1 braise à chaque vague.', cost: [160, 360], noyaux: [1, 2] },
-  { id: 'manches', name: 'Manches longues', text: '+1 carte dans la main de départ.', cost: [90, 220], noyaux: [0, 1] },
-  { id: 'doigts', name: 'Doigts agiles', text: '+1 carte piochée à chaque vague.', cost: [380], noyaux: [2] },
-  { id: 'sac', name: 'Double fond', text: 'Si la flamme meurt, tu gardes 25 % de la ferraille (puis 50 %).', cost: [110, 280], noyaux: [0, 1] },
-  { id: 'balance', name: 'Balance truquée', text: '+10 % de ferraille sur tout ce que tu rapportes.', cost: [130, 270, 450], noyaux: [0, 1, 2] },
-  { id: 'presentoir', name: 'Présentoir', text: 'Ton deck peut contenir 2 cartes de plus.', cost: [100, 260], noyaux: [0, 1] },
+  { id: 'meche', name: 'Mèche tressée', text: '+1 flamme au départ.', cost: [150, 380, 700], noyaux: [0, 1, 2] },
+  { id: 'foyer', name: 'Foyer garni', text: '+1 braise au départ.', cost: [120, 320], noyaux: [0, 0] },
+  { id: 'tisonnier', name: 'Tisonnier', text: '+1 braise à chaque vague.', cost: [350, 800], noyaux: [1, 2] },
+  { id: 'manches', name: 'Manches longues', text: '+1 carte dans la main de départ.', cost: [200, 480], noyaux: [0, 1] },
+  { id: 'doigts', name: 'Doigts agiles', text: '+1 carte piochée à chaque vague.', cost: [850], noyaux: [2] },
+  { id: 'sac', name: 'Double fond', text: 'Si la flamme meurt, tu gardes 25 % de la ferraille (puis 50 %).', cost: [240, 620], noyaux: [0, 1] },
+  { id: 'balance', name: 'Balance truquée', text: '+10 % de ferraille sur tout ce que tu rapportes.', cost: [280, 600, 1000], noyaux: [0, 1, 2] },
+  { id: 'presentoir', name: 'Présentoir', text: 'Ton deck peut contenir 2 cartes de plus.', cost: [220, 560], noyaux: [0, 1] },
 ];
 export const UP_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 

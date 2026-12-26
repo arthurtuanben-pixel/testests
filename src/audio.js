@@ -115,7 +115,7 @@ function envAD(g, t, a, hold, dur, vol) {
 }
 
 // Nettoyage à la fin de la source ; libère la voix sfx quand sa dernière source se tait.
-function track(src, nodes, end) {
+function trackSrc(src, nodes, end) {
   const v = CV;
   if (v) { v.n++; v.srcs.push(src); if (end > v.end) v.end = end; }
   src.onended = () => {
@@ -178,7 +178,7 @@ function T(dest, t, f, dur, vol, o = {}) {
   shape(osc, t, dur, stop, o, nodes).connect(g);
   g.connect(dest);
   osc.start(t); osc.stop(stop);
-  track(osc, nodes, stop);
+  trackSrc(osc, nodes, stop);
 }
 
 // Bruit filtré enveloppé. Le niveau est compensé selon la bande passante : vol ≈ crête, quel que soit le filtre.
@@ -193,7 +193,7 @@ function N(dest, t, dur, vol, o = {}) {
   shape(src, t, dur, stop, o, nodes).connect(g);
   g.connect(dest);
   src.start(t, Math.random() * 2.5); src.stop(stop);
-  track(src, nodes, stop);
+  trackSrc(src, nodes, stop);
 }
 
 // --- Instruments partagés par les sfx et la musique ---
@@ -651,7 +651,7 @@ const TRACKS = {
     step(P, i, t) { themeStep(P, i, t, MAJ, false); },
   },
   hub: {
-    bpm: 60, div: 2, vol: 1.35,
+    bpm: 60, div: 2, vol: 1.25,
     start(P) { drone(P, 38, 0.13); drone(P, 38, 0.07, 'sawtooth', 170, 0.05, -7); drone(P, 45, 0.03, 'sine', 0, 0.08); drone(P, 50, 0.02, 'triangle', 0, 0.13); },
     step(P, i, t) {                                    // notes isolées, parfois absentes
       const m = i % 2 ? 0 : HUB[(i / 2) % 32];

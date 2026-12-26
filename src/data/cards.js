@@ -143,8 +143,8 @@ export const CARD_IDS = Object.keys(CARDS);
 export const RARE_NAMES = ['Commune', 'Peu commune', 'Rare', 'Secrète'];
 export const TYPE_NAMES = { tourelle: 'Tourelle', piege: 'Piège', creature: 'Créature', rituel: 'Rituel' };
 export const TAG_NAMES = { feu: 'Feu', foudre: 'Foudre', givre: 'Givre', huile: 'Huile', rouille: 'Rouille', bete: 'Bête', soutien: 'Soutien', butin: 'Butin', sacrifice: 'Sacrifice' };
-export const SHOP_PRICE = [45, 90, 160, 0];
-export const UPGRADE_PRICE = [60, 110, 180, 220]; // passer une carte au niveau 2
+export const SHOP_PRICE = [100, 200, 360, 0];
+export const UPGRADE_PRICE = [150, 260, 400, 500]; // passer une carte au niveau 2
 
 export const STARTER_COLLECTION = ['cloueuse', 'mortier', 'machoires', 'pieux', 'chien', 'chevre', 'allumette', 'cracheur', 'couteau'];
 export const STARTER_DECK = ['cloueuse', 'cloueuse', 'cloueuse', 'mortier', 'mortier', 'machoires', 'machoires', 'chien', 'chien', 'allumette', 'allumette', 'chevre'];

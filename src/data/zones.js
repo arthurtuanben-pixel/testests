@@ -7,7 +7,7 @@ export const ROWS = 9;
 export const ZONES = [
   {
     id: 'clairiere', name: 'La Clairière', sub: 'Là où tout a commencé à tomber.',
-    hpMul: 1, waves: 8, boss: 'glas', unlock: null,
+    hpMul: 1, lootMul: 1, waves: 8, boss: 'glas', unlock: null,
     // points de passage (coins) de chaque chemin, du largage à la cabane
     paths: [[[1, 0], [1, 2], [5, 2], [5, 5], [2, 5], [2, 7], [3, 7], [3, 8]]],
     blocks: [[6, 0], [3, 0], [0, 4], [3, 3], [6, 7], [0, 8], [4, 6]],
@@ -19,7 +19,7 @@ export const ZONES = [
   },
   {
     id: 'marais', name: 'Le Marais aux Épaves', sub: 'Elles rouillent. Puis elles se relèvent.',
-    hpMul: 1.7, waves: 9, boss: 'enclume', unlock: 'clairiere',
+    hpMul: 1.95, lootMul: 1.5, waves: 9, boss: 'enclume', unlock: 'clairiere',
     paths: [
       [[0, 0], [0, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
       [[6, 0], [6, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
@@ -33,7 +33,7 @@ export const ZONES = [
   },
   {
     id: 'col', name: 'Le Col Blanc', sub: 'Le froid conserve tout. Même elles.',
-    hpMul: 2.6, waves: 10, boss: 'archange', unlock: 'marais',
+    hpMul: 2.6, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
     paths: [[[5, 0], [5, 1], [1, 1], [1, 3], [5, 3], [5, 5], [1, 5], [1, 7], [3, 7], [3, 8]]],
     blocks: [[0, 0], [6, 2], [3, 2], [0, 4], [3, 4], [6, 6], [3, 6], [6, 8], [0, 8]],
     decor: { ground: 'neige', props: ['sapin_neige', 'rocher_neige', 'congere', 'sapin_neige', 'rocher_neige'], border: ['sapin_neige', 'rocher_neige', 'congere'] },
@@ -44,7 +44,7 @@ export const ZONES = [
   },
   {
     id: 'cratere', name: 'Le Cratère', sub: 'L\'endroit exact où la première est tombée.',
-    hpMul: 3.8, waves: 12, boss: 'archange', unlock: 'col', final: true,
+    hpMul: 2.75, lootMul: 3, waves: 12, boss: 'archange', unlock: 'col', final: true,
     paths: [
       [[1, 0], [1, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
       [[5, 0], [5, 2], [3, 2], [3, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
@@ -54,7 +54,7 @@ export const ZONES = [
     palette: { ground: 0x3a3236, ground2: 0x2a2428, path: 0x5a3a30, fog: 0x0a0504, accent: 0xff5a1a, amb: [0.15, 0.10, 0.10] },
     weather: 'cendres',
     pool: [['glaneur', 0], ['levrier', 0], ['bourdon', 0], ['blinde', 0], ['couveuse', 1], ['spectre', 1], ['bouclier', 2], ['soudeur', 2], ['brouilleur', 2], ['belier', 3], ['obusier', 4], ['mante', 5]],
-    bossAt: { 3: 'glas', 7: 'enclume', 11: 'archange' },
+    bossAt: { 4: 'glas', 8: 'enclume', 11: 'archange' },
     intro: 'Tout en bas, quelque chose bat encore.',
   },
 ];
@@ -88,7 +88,7 @@ export function makeWave(zone, w, rand, extraElites = 0) {
   const last = w === zone.waves - 1;
   const bossId = zone.bossAt ? zone.bossAt[w] : (last ? zone.boss : null);
   const nPaths = zone.paths.length;
-  let budget = (9 + w * 6.5 + w * w * 0.9) * (zone.final ? 1.25 : 1);
+  let budget = (9 + w * 6.5 + w * w * 1.15) * (zone.final ? 0.95 : 1);
   if (bossId) budget *= 0.55;
   const pool = zone.pool.filter(([, from]) => w >= from).map(([id]) => id);
   const groups = [];
