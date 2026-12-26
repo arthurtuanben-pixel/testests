@@ -199,7 +199,7 @@ try {
       await sleep(750);
       out.push({ name: tr, rms: probe.read(500).rms, players: audio._debugStats().players });
     }
-    audio.duck(0.8, 150); audio.setVolumes({ master: 1, music: 1, sfx: 1 }); audio.setVolumes({ master: 0.8, music: 0.7, sfx: 0.8 });
+    audio.duck(0.8, 150); audio.setVolumes({ master: 1, music: 1, sfx: 1 }); audio.setVolumes({ master: 0.8, music: 0.6, sfx: 0.9 });
     audio.music('none');
     await sleep(1900);
     const quiet = probe.read(100).rms, players = audio._debugStats().players;

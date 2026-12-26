@@ -18,7 +18,8 @@ const MIN_GAP = 0.035;          // anti-mitraillette : écart minimal pour un m�
 const XFADE = 1.5;              // fondu enchaîné des pistes (s)
 const GAPS = { explode_big: 0.09, enemy_die_big: 0.09, pod_impact: 0.09, boss_die: 0.3, coins: 0.25, thunder: 0.3 };   // écarts propres aux sons lourds
 
-const vols = { master: 0.8, music: 0.7, sfx: 0.8 };
+const vols = { master: 0.8, music: 0.6, sfx: 0.9 };       // mêmes valeurs par défaut que les options du jeu
+const BUS = { master: 1, music: 1.6, sfx: 0.8 };           // calage interne du mixage (musique sous les effets)
 let ctx = null, master, sfxBus, sfxRev, musicBus, duckG, analyser, noiseBuf;
 let CV = null;                  // voix sfx en construction (pour le suivi des sources)
 let voices = [], players = [], amb = null;
@@ -74,9 +75,9 @@ function makeIR(sec) {
 }
 
 function build() {
-  const sq = v => v * v;
-  master = gain(sq(vols.master)); sfxBus = gain(sq(vols.sfx)); musicBus = gain(sq(vols.music));
-  sfxRev = gain(sq(vols.sfx)); duckG = gain(1);
+  const lvl = k => vols[k] * vols[k] * BUS[k];
+  master = gain(lvl('master')); sfxBus = gain(lvl('sfx')); musicBus = gain(lvl('music'));
+  sfxRev = gain(lvl('sfx')); duckG = gain(1);
   const lofi = biquad('lowpass', 9000, 0.5);
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5;
@@ -269,8 +270,8 @@ function blowOut(o, t, p) {
 // ----------------------------------------------------------------------------
 const SFX = {
   // ---- Interface ----
-  ui_hover: [0, 1.9, (o, t, p) => { T(o, t, 1500 * p, 0.045, 0.14, { type: 'triangle', f2: 1150 * p }); }],
-  ui_click: [0, 1, (o, t, p) => { wood(o, t, 640 * p, 0.32); N(o, t, 0.02, 0.14, { hp: 3000 }); }],
+  ui_hover: [0, 2.4, (o, t, p) => { T(o, t, 1500 * p, 0.045, 0.14, { type: 'triangle', f2: 1150 * p }); }],
+  ui_click: [0, 1.3, (o, t, p) => { wood(o, t, 640 * p, 0.32); N(o, t, 0.02, 0.14, { hp: 3000 }); }],
   ui_back: [0, 1, (o, t, p) => {
     T(o, t, 520 * p, 0.08, 0.24, { type: 'triangle', f2: 440 * p });
     T(o, t + 0.065, 392 * p, 0.11, 0.24, { type: 'triangle', f2: 330 * p });
@@ -672,7 +673,7 @@ const TRACKS = {
     },
   },
   wave: {
-    bpm: 116, div: 4, vol: 1.2,
+    bpm: 116, div: 4, vol: 1.05,
     start(P) { drone(P, 38, 0.08, 'sawtooth', 260, 0.1); drone(P, 50, 0.025, 'triangle'); },
     step(P, i, t, x) {                                 // x = intensité : densité des percussions et de la basse
       const k = i % 16, bar = (i >> 4) % 4, r = [38, 38, 34, 33][bar], o = P.out;
@@ -689,7 +690,7 @@ const TRACKS = {
     },
   },
   boss: {
-    bpm: 140, div: 4, vol: 1.15,
+    bpm: 140, div: 4, vol: 1,
     start(P) { drone(P, 38, 0.08, 'sawtooth', 320); drone(P, 44, 0.04, 'sawtooth', 300, 0.2); },
     step(P, i, t, x) {                                 // quatre temps lourds, ostinato ré – mi♭ – la♭
       const k = i % 16, bar = (i >> 4) % 4, o = P.out, O = [38, 38, 39, 38, 44, 38, 39, 36];
@@ -839,8 +840,8 @@ export const audio = {
   setVolumes(v) {
     for (const k of ['master', 'music', 'sfx']) if (v && Number.isFinite(v[k])) vols[k] = clamp(v[k], 0, 1);
     if (!ctx) return;
-    const t = ctx.currentTime, set = (p, x) => p.setTargetAtTime(x * x, t, 0.05);
-    set(master.gain, vols.master); set(musicBus.gain, vols.music); set(sfxBus.gain, vols.sfx); set(sfxRev.gain, vols.sfx);
+    const t = ctx.currentTime, set = (p, k) => p.setTargetAtTime(vols[k] * vols[k] * BUS[k], t, 0.05);
+    set(master.gain, 'master'); set(musicBus.gain, 'music'); set(sfxBus.gain, 'sfx'); set(sfxRev.gain, 'sfx');
   },
 
   /** Joue un effet. opts : { vol = 1, pitch = 1, pan = 0, delay = 0 }. Nom inconnu : ignoré. */
