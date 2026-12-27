@@ -2,7 +2,7 @@
 
 ## Bibliothèque
 - **three.js** r188 — © 2010-2026 three.js authors — licence MIT (`vendor/THREE_LICENSE`).
-  Fichiers : `vendor/three.module.js`, `vendor/three.core.js` (copiés depuis le paquet npm `three`).
+  Fichier : `vendor/three.module.js` — le paquet npm `three` (build ES) regroupé et minifié en un seul module avec esbuild (2,2 Mo → 0,76 Mo). Le jeu lui-même reste sans build.
 
 ## Polices (stockées dans `assets/fonts/`, téléchargées depuis Google Fonts)
 - **Jersey 10** — Sarah Cadigan-Fried — SIL Open Font License 1.1 — https://fonts.google.com/specimen/Jersey+10

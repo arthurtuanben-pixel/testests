@@ -127,7 +127,7 @@ test('extraction : partir applique la prime de veillée', () => {
   assert.ok(raw >= 3);
   sim.leave();
   assert.equal(sim.outcome, 'parti');
-  assert.equal(sim.result.ferraille, Math.round(raw * 1.12));
+  assert.equal(sim.result.ferraille, Math.round(raw * 1.06));
 });
 
 test('synergie : le feu fait double dégât sur une machine huilée', () => {
@@ -188,7 +188,9 @@ test('rester use la bougie : une flamme après les vagues 3, 5, 7… mais jamais
   const f = sim.flame; sim.stay();
   assert.equal(sim.flame, f - 1);
   sim.phase = 'choix'; sim.wavesCleared = 5; sim.flame = 1;
-  assert.equal(sim.stayCost(), 0, 'la dernière flamme ne fond pas');
+  assert.ok(!sim.wickOptions().includes('flamme'), 'la dernière flamme ne fond pas');
+  const b0 = sim.braise; sim.stay('braises');
+  assert.equal(sim.flame, 1); assert.equal(sim.braise, b0 + sim.waveBraise() - 3, 'la nuit prend trois braises à la place');
 });
 
 test('offres du Cirier : flamme contre carte rare, pièce contre prime, prêt de braises', () => {
@@ -219,6 +221,8 @@ test('carnage : quatre machines détruites coup sur coup rendent une braise', ()
   const b = sim.braise;
   for (let i = 0; i < 4; i++) sim.kill(sim.spawn('tique', 0, 2));
   assert.equal(sim.braise, b + 1);
+  for (let i = 0; i < 12; i++) sim.kill(sim.spawn('tique', 0, 2));
+  assert.equal(sim.braise, b + 2, 'deux carnages au plus par vague');
 });
 
 test('meute : deux Bêtes voisines frappent plus fort', () => {
@@ -233,7 +237,7 @@ test('prime de vague : chaque vague repoussée ajoute de la ferraille au sac', (
   const sim = mk({ noRewards: true, noOffers: true, waveOverride: (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 1, gap: 1, delay: 0, path: 0 }] } : null) });
   botPrep(sim); sim.startWave();
   for (let i = 0; i < 4000 && sim.phase === 'vague'; i++) sim.update(0.05);
-  assert.ok(sim.bag.ferraille >= 15, 'prime de 15 dans la Clairière');
+  assert.ok(sim.bag.ferraille >= 40, 'prime de 40 dans la Clairière');
 });
 
 test('breloques : proposées après la vague 3, effets appliqués', async () => {
@@ -265,4 +269,22 @@ test('pièges : désarmés quand ils sont usés, réarmés à la vague suivante'
   assert.ok(spentSeen, 'la mine a explosé');
   assert.ok(mine.alive, 'elle reste sur la maquette');
   assert.equal(mine.spent, false, 'réarmée après la vague'); assert.equal(mine.uses, 1);
+});
+
+test('exécution : un piège frappe double une machine étourdie', () => {
+  const sim = mk(); sim.phase = 'vague'; sim.braise = 9; sim.hand = ['pieux'];
+  sim.playCard(0, { c: 1, r: 1 });
+  const trap = sim.units[0];
+  const a = sim.spawn('blinde', 0, 0.9), b = sim.spawn('blinde', 0, 0.9);
+  sim.apply(b, { stun: 3 });
+  const ha = a.hp, hb = b.hp;
+  sim._trap(trap, a); sim._trap(trap, b);
+  assert.ok((hb - b.hp) > (ha - a.hp) * 1.8);
+});
+
+test('partir depuis la préparation : possible après la première vague, pas avant', () => {
+  const sim = mk();
+  assert.equal(sim.leave(), false, 'pas avant d\'avoir tenu une vague');
+  sim.wavesCleared = 2; sim.wave = 2; sim.bag.ferraille = 100;
+  assert.equal(sim.leave(), true); assert.equal(sim.outcome, 'parti');
 });

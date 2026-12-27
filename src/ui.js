@@ -113,6 +113,18 @@ export class UI {
     el.classList.toggle('hidden', !show || !list.length);
     el.innerHTML = list.map((b) => `<div class="relic-i" data-tip="<b>${esc(b.name)}</b>${esc(b.text)}"><img src="${thumb(b.icon)}" alt="${esc(b.name)}"></div>`).join('');
   }
+  /** Barre de vie du maître de zone, sous le compteur de vague. */
+  setBoss(name, frac, shield) {
+    let el = document.getElementById('bossbar');
+    if (!name) { if (el) el.classList.add('hidden'); this._bossKey = ''; return; }
+    if (!el) { el = h('<div id="bossbar"><b></b><div class="bar"><i></i></div></div>'); $('ui').appendChild(el); }
+    const key = name + '|' + Math.round(frac * 200) + '|' + (shield ? 1 : 0);
+    if (key === this._bossKey) return;
+    this._bossKey = key;
+    el.classList.remove('hidden'); el.classList.toggle('shield', !!shield);
+    el.firstChild.textContent = name + (shield ? ' · égide levée' : '');
+    el.querySelector('i').style.width = Math.max(0, Math.min(100, frac * 100)) + '%';
+  }
   setActions(list, left = false) {
     // list : [{id, label, sub, cls, disabled}]
     const a = this.el.actions;
@@ -139,7 +151,7 @@ export class UI {
   _layoutHand() {
     const el = this.el.hand; const n = el.children.length; if (!n) return;
     const cw = el.children[0].offsetWidth || 96;
-    const avail = Math.min(innerWidth - 16, 900);
+    const avail = Math.min(innerWidth - (innerWidth < 520 ? 40 : 16), 900);
     const ov = n > 1 ? Math.max(-10, (n * cw - avail) / (n - 1)) : 0;
     [...el.children].forEach((c, i) => {
       const k = i - (n - 1) / 2;
@@ -243,7 +255,7 @@ export class UI {
     void b.offsetWidth; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
     clearTimeout(this._banT); this._banT = setTimeout(() => b.classList.add('hidden'), 2600);
   }
-  toast(text) { const t = this.el.toast; t.textContent = text; t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(this._toT); this._toT = setTimeout(() => t.classList.add('hidden'), 2400); }
+  toast(text) { const t = this.el.toast; t.textContent = text; t.classList.toggle('top', this.modalOpen); t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(this._toT); this._toT = setTimeout(() => t.classList.add('hidden'), 2400); }
   floater(x, y, text, cls = '') {
     if (this.el.fl.childElementCount > 26) return;
     const f = h(`<div class="fl ${cls}" style="left:${x | 0}px;top:${y | 0}px">${esc(text)}</div>`);

@@ -150,7 +150,8 @@ class Game {
   }
   applyOptions() {
     const o = this.save.options;
-    this.psx.setQuality({ resH: o.res, crt: o.crt, dither: o.dither });
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.psx.setQuality({ resH: Math.max(200, o.res - (this.autoDrop || 0) * 60), crt: o.crt, dither: o.dither, maxDpr: this.autoDrop ? 1 : coarse ? 1.5 : 2 });
     document.documentElement.style.setProperty('--crt', String(o.crt));
     this.audio.setVolumes({ master: o.master, music: o.music, sfx: o.sfx });
     if (this.run) this.run.view.setQuality(this.psx.lowH, this.camera.fov);
@@ -162,7 +163,7 @@ class Game {
     this.psx.resize(w, hh);
     this.camera.aspect = w / hh; this.camera.updateProjectionMatrix();
     this.portrait = w / hh < 0.85;
-    const cw = Math.round(Math.max(hh < 480 ? 64 : w < 520 ? 84 : 74, Math.min(132, w * 0.085, hh * 0.155)));
+    const cw = Math.round(Math.max(hh < 480 ? 58 : w < 520 ? 84 : 74, Math.min(132, w * 0.085, hh * 0.155)));
     document.documentElement.style.setProperty('--cw', cw + 'px'); document.documentElement.style.setProperty('--ch', Math.round(cw * 1.41) + 'px');
     if (this.cam.name) this.setCam(this.cam.name, true);
     if (this.ui) this.ui.relayout();
@@ -194,7 +195,7 @@ class Game {
     const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 10.5, 11.5], tgt: [0, 0, -0.8], fov: 50 };
     const cs = getComputedStyle(document.documentElement);
     const ch = parseFloat(cs.getPropertyValue('--ch')) || 134;
-    const topPx = a < 0.85 ? 92 : 50, botPx = ch + (a < 0.85 ? 70 : 14);
+    const topPx = a < 0.85 ? 150 : H < 480 ? 42 : 56, botPx = ch + (a < 0.85 ? 44 : H < 480 ? 6 : 14);
     const nT = 1 - (2 * topPx) / H, nB = -1 + (2 * botPx) / H, nL = -0.97, nR = 0.97;
     const cam = this.fitCam; cam.aspect = a; cam.fov = base.fov; cam.updateProjectionMatrix();
     const tgt = new THREE.Vector3().fromArray(base.tgt); const dir = new THREE.Vector3().fromArray(base.pos).sub(tgt); const dist = dir.length(); dir.normalize();
@@ -264,6 +265,11 @@ class Game {
     if (run && run.look) this.cabin.host.lookAt(run.look.x, run.look.y, run.look.z); else this.cabin.host.lookAt(c.pos.x + this.ptr.x * 4, c.pos.y - 1, c.pos.z);
     this.psx.render(this.scene, cam);
     this.frames = (this.frames || 0) + 1;
+    // qualité adaptative : si l'appareil peine (moins de ~35 i/s pendant 2 s), on allège une fois, puis deux
+    if (!navigator.webdriver && !document.hidden) {
+      this.ftAcc = (this.ftAcc || 0) + dt; this.ftN = (this.ftN || 0) + 1;
+      if (this.ftN >= 90) { const avg = this.ftAcc / this.ftN; this.ftAcc = 0; this.ftN = 0; if (avg > 0.029 && (this.autoDrop || 0) < 2 && this.t > 4) { this.autoDrop = (this.autoDrop || 0) + 1; this.applyOptions(); } }
+    }
   }
 
   // ------------------------------------------------------------------ titre
@@ -427,16 +433,19 @@ class Game {
     if (sim.phase === 'prep') {
       if (!tut || r.tuto.step === 2) acts.push({ id: 'bell', label: sim.nextWave && sim.nextWave.boss ? 'Sonner : BOSS' : 'Sonner la cloche', sub: 'vague ' + (sim.wave + 1), cls: sim.nextWave && sim.nextWave.boss ? 'rouge' : 'or' });
       if (!r.tuto || r.tuto.step >= 9) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
+      if (!r.tuto && sim.wavesCleared > 0) acts.push({ id: 'leave', label: 'Partir', sub: Math.round(sim.bag.ferraille * sim.mult()) + ' ferraille', cls: 'petit froid' });
     } else if (sim.phase === 'vague' && (!r.tuto || r.tuto.step >= 9)) { acts.push({ id: 'attise', label: 'Attiser', sub: sim.stoked ? (sim.stoke > 0 ? 'tes tourelles s\'emballent' : 'déjà fait cette vague') : 'une fois par vague', cls: sim.stoked ? 'petit' : 'rouge', disabled: sim.stoked }); acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw }); }
     ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell' || a.id === 'attise'));
     if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen);
     else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…'); } else ui.setWaveBox(null);
     ui.setRelics([...sim.relics].map((id) => RELICS[id]), sim.phase === 'prep' || sim.phase === 'vague');
+    let boss = null; for (const e of sim.enemies) if (e.def.boss) boss = e;
+    ui.setBoss(boss ? boss.def.name : null, boss ? boss.hp / boss.maxHp : 0, boss && boss.shieldOn);
     // bougie et danger
     this.cabin.candle.setLevel(sim.flame / sim.flameMax);
     if (this.cabin.setLoot) this.cabin.setLoot(Math.min(1, 0.15 + r.shownBag / 260));
     const low = sim.flame <= 1 && (sim.phase === 'vague' || sim.phase === 'prep');
-    this.psx.postUniforms.uPulse.value = low ? 0.55 + 0.45 * Math.sin(this.t * 5) : 0;
+    this.psx.postUniforms.uPulse.value = low ? 0.28 + 0.2 * Math.sin(this.t * 5) : 0;
     if (low && sim.phase === 'vague') { r.hbT -= dt; if (r.hbT <= 0) { r.hbT = 0.85; this.audio.sfx('heartbeat'); } }
     if (sim.phase === 'vague') { const n = sim.enemies.length; this.audio.setIntensity(Math.min(1, n / 18 + (sim.currentWave && sim.currentWave.boss ? 0.5 : 0))); }
     // regard du Cirier : la machine la plus avancée, sinon le centre
@@ -474,11 +483,19 @@ class Game {
       const id = sim.hand[r.sel]; const def = CARDS[id];
       if (!cell) { this.selectCard(-1); return; }
       if (def.type === 'rituel' && def.target === 'aucune') { this.playSel(null); return; }
-      this.playSel(cell);
+      this.playSel(this.snapCell(id, cell));
       return;
     }
     if (cell) { const u = sim.cell(cell.c, cell.r).unit; if (u) { this.selectUnit(u); return; } }
     this.clearSel();
+  }
+  /** Si la case touchée n'est pas valable, prend la case valable la plus proche du point touché (moins d'une case). */
+  snapCell(id, cell) {
+    const sim = this.run.sim; const def = CARDS[id];
+    if (!cell || !sim.whyNot(id, cell) || (def.type === 'rituel' && def.target === 'zone')) return cell;
+    let best = cell, bd = 0.95 * 0.95;
+    for (const v of sim.validCells(id)) { const dx = cellX(v.c) - cell.x, dz = cellZ(v.r) - cell.z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = v; } }
+    return best;
   }
   playSel(cell) {
     const r = this.run, sim = r.sim; const i = r.sel; const id = sim.hand[i];
@@ -523,7 +540,7 @@ class Game {
     const cell = this.cellAt(x, y);
     const handTop = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch')) || 134) - 30;
     if (def.type === 'rituel' && def.target === 'aucune') { if (y < handTop) this.playSel(null); else this.selectCard(i, true); return; }
-    if (cell && y < handTop + 20) { if (!this.playSel(cell)) this.selectCard(i, true); } else this.selectCard(i, true);
+    if (cell && y < handTop + 20) { if (!this.playSel(this.snapCell(id, cell))) this.selectCard(i, true); } else this.selectCard(i, true);
   }
   selectUnit(u) {
     const r = this.run; this.selectCard(-1);
@@ -538,6 +555,7 @@ class Game {
     switch (a) {
       case 'bell': if (r && r.sim.startWave()) { this.clearSel(); } break;
       case 'draw': if (r && r.sim.buyDraw()) this.audio.sfx('card_draw'); else this.audio.sfx('ui_error'); break;
+      case 'leave': if (r && r.sim.phase === 'prep') this.leaveModal(); break;
       case 'attise': if (r && r.sim.attise()) { this.cabin.candle.flare(2); this.cabin.host.setMood('amuse'); } break;
       case 'speed': this.speed = this.speed === 1 ? 2 : 1; this.save.options.speed = this.speed; this.persist(); this.ui._hudKey = ''; break;
       case 'menu': this.pauseMenu(); break;
@@ -580,7 +598,7 @@ class Game {
       case 'refus': this.ui.toast(ev.why); A.sfx('card_invalid'); break;
       case 'wave_start': {
         A.sfx('bell'); host.gesture('cloche'); if (this.cabin.ringBell) this.cabin.ringBell();
-        if (!this.portrait) this.camKick = 1;
+        if (!this.portrait && r.sel < 0 && !this.ui.drag) this.camKick = 0.45;
         const boss = ev.boss;
         this.ui.banner(boss ? ENEMIES[boss].name : 'Vague ' + (sim.wave + 1), boss ? 'Il arrive.' : pickLine('bell'), boss ? 'boss' : '');
         A.music(boss ? 'boss' : 'wave');
@@ -590,7 +608,7 @@ class Game {
         break;
       }
       case 'pod': this.cabin.flashWindow(0.8, 0xff9050); break;
-      case 'wave_clear': A.sfx('wave_clear'); A.music(sim.flame <= 1 ? 'danger' : 'prep'); A.setIntensity(0); host.setMood('amuse'); if (ev.prime) { this.ui.toast('Vague repoussée : prime de ' + ev.prime + ' ferraille'); A.sfx('coins', { vol: 0.5 }); } break;
+      case 'wave_clear': this.clearSel(); this.ui.clearGhost(); A.sfx('wave_clear'); A.music(sim.flame <= 1 ? 'danger' : 'prep'); A.setIntensity(0); host.setMood('amuse'); if (ev.prime) { this.ui.toast('Vague repoussée : prime de ' + ev.prime + ' ferraille'); A.sfx('coins', { vol: 0.5 }); } break;
       case 'braise': if (ev.carnage) { this.ui.banner('Carnage', '+1 braise', 'petit'); if (Math.random() < 0.5) this.bark('carnage', false, 'avide'); } break;
       case 'flame': {
         this.cabin.candle.flare(-1);
@@ -602,7 +620,12 @@ class Game {
       }
       case 'death': {
         if (ev.e.def.boss) { this.bark('bossDown', true, 'grave'); host.gesture('pencher'); } else if (ev.loot >= 5 && Math.random() < 0.25) this.bark('kill', false, 'amuse');
-        if (r.tuto && r.tuto.step === 3 && !r.tuto.lootSaid) { r.tuto.lootSaid = true; this.ui.say(LINES.tuto.loot, { hold: 2600 }); }
+        if (r.tuto && !r.tuto.lootSaid && r.tuto.step >= 3 && r.tuto.step !== 3.5) {
+          // la première machine détruite : on l'entend tomber dehors, pour de vrai
+          r.tuto.lootSaid = true;
+          setTimeout(() => { if (this.run === r) { A.sfx('pod_impact', { vol: 0.45, pitch: 0.7 }); this.cabin.shake(0.45); this.shake(0.25); this.cabin.flashWindow(0.6, 0xff9050); } }, 350);
+          this.ui.say([LINES.tuto.outside, LINES.tuto.loot], { hold: 2400, bark: true });
+        }
         break;
       }
       case 'remove': if (ev.reason === 'mort') this.bark('unitDead'); break;
@@ -610,7 +633,13 @@ class Game {
       case 'embrase': this.bark('oilFire', false, 'amuse'); break;
       case 'rituel': if (ev.id === 'recel') this.bark('greed', true, 'avide'); if (ev.id === 'pacte') host.gesture('prendre'); break;
       case 'reward': setTimeout(() => this.rewardModal(), 900); break;
-      case 'choice': setTimeout(() => this.choiceModal(), sim.wavesCleared % 2 === 1 ? 300 : 1100); break;
+      case 'choice': {
+        const early = sim.wavesCleared < 3 && !sim.offer && !(r.tuto && !r.tuto.choiceSaid);
+        if (early) setTimeout(() => { if (this.run === r && sim.phase === 'choix') { sim.stay(); this.ui.banner('Vague ' + sim.wave + ' repoussée', 'Tu peux partir quand tu veux, entre deux vagues.', 'petit'); } }, sim.wavesCleared % 2 === 1 ? 250 : 900);
+        else setTimeout(() => this.choiceModal(), sim.wavesCleared % 2 === 1 ? 300 : 1100);
+        break;
+      }
+      case 'wick': if (ev.pay === 'carte' && ev.u) this.ui.toast('La nuit prend : ' + ev.u.def.name + '.'); else this.ui.toast('La nuit prend trois braises.'); host.gesture('prendre'); break;
       case 'gain_card': A.sfx('reward'); break;
       case 'gain_relic': A.sfx('secret'); this.ui.toast(RELICS[ev.id].name + ' : ' + RELICS[ev.id].text); break;
       case 'relic': if (ev.id === 'cire') { this.ui.toast('Cire d\'abeille : la porte tient bon.'); A.sfx('shield_hit'); } break;
@@ -647,9 +676,9 @@ class Game {
     if (r.tuto && !r.tuto.choiceSaid) { r.tuto.choiceSaid = true; this.setCam('hote', false, 2); this.cabin.host.gesture('pencher'); this.ui.say(LINES.tuto.choice, { block: true }).then(() => { this.setCam('jeu', false, 2); this.choiceModal(); }); return; }
     const mult = sim.mult(); const now = Math.round(sim.bag.ferraille * mult);
     const next = sim.nextWave; const sum = waveSummary(next);
-    const prime = Math.round(15 * (z.lootMul || 1));
+    const prime = sim.wavePrime();
+    const wick = sim.wickOptions(); const pricey = sim.priciest();
     const braise = sim.waveBraise();
-    const burn = sim.stayCost();
     this.cabin.host.setMood('avide');
     const last = sim.wave === z.waves - 1;
     const minis = sim.bag.cards.length ? `<div class="minis">${sim.bag.cards.map((id) => `<div class="mini" data-tip="<b>${CARDS[id].name}</b>${CARDS[id].text}"><img src="${thumb('c:' + id)}" alt=""></div>`).join('')}</div>` : '';
@@ -666,16 +695,15 @@ class Game {
           ${minis ? `<p class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''} trouvée${sim.bag.cards.length > 1 ? 's' : ''}, à toi pour toujours :</p>${minis}` : ''}
           <p class="ok">Tout ça est sauvé.</p>
           <button class="btn or" data-a="leave">Prendre le sac et partir</button></div>
-        <div class="side"><h3>Rester</h3><div class="big">× ${fr(mult + 0.12)} <small>de prime si tu tiens</small></div>
+        <div class="side"><h3>Rester</h3><div class="big">× ${fr(mult + 0.06)} <small>de prime si tu tiens</small></div>
           <p>${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} Tu reçois ${braise} braises et ${sim.meta.drawWave} cartes. Prime de vague : +${prime}.</p>
           <div class="foes" style="display:flex;gap:4px;flex-wrap:wrap">${sum.map((f) => { const d = ENEMIES[f.type]; return `<div class="foe ${d.boss ? 'boss' : ''} ${this.save.seen[f.type] ? '' : 'new'}" data-tip="<b>${d.name}</b>${d.text}"><img src="${thumb('e:' + f.type)}" alt="">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`; }).join('')}</div>
-          ${burn ? '<p class="danger">La nuit use la bougie : rester te coûte 1 flamme.</p>' : ''}
-          <p class="danger">Flamme : ${sim.flame - burn}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
-          <button class="btn rouge" data-a="stay">Rester à table${burn ? '<span class="sub">−1 flamme</span>' : ''}</button></div>
+          <p class="danger">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
+          ${wick.length ? `<p class="danger">La nuit use la bougie. Pour rester, donne-lui quelque chose :</p><div class="wick">${wick.map((w) => `<button class="btn rouge petit" data-a="stay" data-v="${w}">${w === 'flamme' ? 'Une flamme<span class="sub">il t\'en restera ' + (sim.flame - 1) + '</span>' : w === 'braises' ? 'Trois braises<span class="sub">tu en recevras ' + Math.max(0, braise - 3) + '</span>' : 'Une carte posée<span class="sub">' + pricey.def.name + '</span>'}</button>`).join('')}</div>` : '<button class="btn rouge" data-a="stay">Rester à table</button>'}</div>
       </div>
       ${off ? `<div class="offer"><p>${off[0]}</p><button class="btn petit" data-a="offer">${off[1]}</button></div>` : ''}</div>`, {
       leave: () => { this.ui.closeModal(); this.bark('choiceLeave', true, 'calme'); sim.leave(); },
-      stay: () => { this.ui.closeModal(); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(); },
+      stay: (v) => { this.ui.closeModal(); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(v); },
       offer: () => {
         const o = sim.acceptOffer(); if (!o) return;
         this.audio.sfx('sacrifice'); this.cabin.host.gesture('prendre'); this.cabin.host.setMood('avide');
@@ -685,11 +713,22 @@ class Game {
     });
   }
 
+  leaveModal() {
+    const r = this.run; if (!r) return; const sim = r.sim;
+    const mult = sim.mult(); const now = Math.round(sim.bag.ferraille * mult);
+    this.cabin.host.setMood('amuse');
+    this.ui.modal(`<div class="panel" style="width:min(460px,100%)"><h2>Partir ?</h2><p class="quote">« ${pickLine('choiceLeave')} »</p>
+      <p>Tu emportes <b class="gold">${now} de ferraille</b> (${sim.bag.ferraille} × ${fr(mult)})${sim.bag.noyaux ? `, <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}${sim.bag.cards.length ? ` et <span class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''}</span>` : ''}. Ce que tu as posé reste sur la table.</p>
+      <div class="col"><button class="btn or" data-a="go">Prendre le sac et partir</button><button class="btn back" data-a="no">Rester encore</button></div></div>`, {
+      go: () => { this.ui.closeModal(); sim.leave(); },
+      no: () => this.ui.closeModal(),
+    });
+  }
   async endRun(res) {
     const r = this.run; if (!r) return;
     const A = this.audio, host = this.cabin.host, save = this.save;
     this.ui.closeModal(); this.ui.hush(); this.clearSel(); this.ui.clearGhost(); this.speedHold = false;
-    this.ui.hide('hud', 'hand', 'actions', 'wave', 'detail'); this.ui.pointer(null); this.ui.setRelics([], false);
+    this.ui.hide('hud', 'hand', 'actions', 'wave', 'detail'); this.ui.pointer(null); this.ui.setRelics([], false); this.ui.setBoss(null);
     const lost = res.outcome === 'perdu';
     // applique le résultat à la sauvegarde
     const zs = save.zones[res.zone] || (save.zones[res.zone] = { best: 0, cleared: false, runs: 0 });

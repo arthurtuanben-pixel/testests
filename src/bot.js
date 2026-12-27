@@ -121,7 +121,7 @@ export function playRun(opts, policy = {}) {
       case 'choix':
         flameByWave.push(sim.flame);
         if (policy.offers && sim.offer && (sim.offer !== 'flamme' || sim.flame > 3)) sim.acceptOffer();
-        if (sim.wavesCleared >= leaveAfter || sim.flame <= minFlame) sim.leave(); else sim.stay();
+        if (sim.wavesCleared >= leaveAfter || sim.flame <= minFlame) sim.leave(); else { const w = sim.wickOptions(); sim.stay(w.includes('braises') && sim.flame <= 3 ? 'braises' : w.includes('flamme') ? 'flamme' : w[0]); }
         break;
       default: sim.update(dt);
     }

@@ -12,7 +12,7 @@ export const RELICS = {
   meche: { name: 'Mèche courte', text: '+2 braises à chaque vague, mais 1 flamme de moins au maximum.', icon: 'c:pacte' },
   clou: { name: 'Clou rouillé', text: 'Tes Cloueuses rouillent leurs cibles 2 s.', icon: 'c:cloueuse' },
   bocal: { name: 'Bocal de guêpes', text: 'Chaque piège qui se déclenche pique les machines voisines (8 dégâts).', icon: 'c:machoires' },
-  grelot: { name: 'Grelot', text: 'Un carnage demande une machine de moins.', icon: 'c:cloche' },
+  grelot: { name: 'Grelot', text: 'Un carnage de plus par vague (3 au lieu de 2).', icon: 'c:cloche' },
   suie: { name: 'Sachet de suie', text: 'L\'huile dure deux fois plus longtemps.', icon: 'c:flaque' },
 };
 for (const id in RELICS) RELICS[id].id = id;

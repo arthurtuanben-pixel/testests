@@ -19,7 +19,7 @@ export const ZONES = [
   },
   {
     id: 'marais', name: 'Le Marais aux Épaves', sub: 'Elles rouillent. Puis elles se relèvent.',
-    hpMul: 2.25, lootMul: 1.5, waves: 9, boss: 'enclume', unlock: 'clairiere',
+    hpMul: 2.25, lootMul: 1.5, startBraise: 2, advice: 'Deux chemins : prévois de quoi couvrir les deux, et quelque chose contre ce qui vole.', waves: 9, boss: 'enclume', unlock: 'clairiere',
     paths: [
       [[0, 0], [0, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
       [[6, 0], [6, 2], [3, 2], [3, 5], [5, 5], [5, 7], [3, 7], [3, 8]],
@@ -33,7 +33,7 @@ export const ZONES = [
   },
   {
     id: 'col', name: 'Le Col Blanc', sub: 'Le froid conserve tout. Même elles.',
-    hpMul: 2.9, lootMul: 2.2, waves: 10, boss: 'archange', unlock: 'marais',
+    hpMul: 2.9, lootMul: 2.2, startBraise: 2, advice: 'Chemin très long, machines solides : rouille, gel et gros calibres.', waves: 10, boss: 'archange', unlock: 'marais',
     paths: [[[5, 0], [5, 1], [1, 1], [1, 3], [5, 3], [5, 5], [1, 5], [1, 7], [3, 7], [3, 8]]],
     blocks: [[0, 0], [6, 2], [3, 2], [0, 4], [3, 4], [6, 6], [3, 6], [6, 8], [0, 8]],
     decor: { ground: 'neige', props: ['sapin_neige', 'rocher_neige', 'congere', 'sapin_neige', 'rocher_neige'], border: ['sapin_neige', 'rocher_neige', 'congere'] },
@@ -44,7 +44,7 @@ export const ZONES = [
   },
   {
     id: 'cratere', name: 'Le Cratère', sub: 'L\'endroit exact où la première est tombée.',
-    hpMul: 3.9, lootMul: 3, waves: 12, boss: 'archange', unlock: 'col', final: true,
+    hpMul: 3.9, lootMul: 3, startBraise: 3, advice: 'Trois maîtres reviennent. Viens avec un deck renforcé (★) et la cabane améliorée.', waves: 12, boss: 'archange', unlock: 'col', final: true,
     paths: [
       [[1, 0], [1, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
       [[5, 0], [5, 2], [3, 2], [3, 4], [5, 4], [5, 7], [3, 7], [3, 8]],

@@ -35,7 +35,7 @@ export class Sim {
     this.meta = { flameMax: 5, braiseStart: 4, braiseWave: 4, handStart: 5, drawWave: 2, insurance: 0, lootBonus: 0, ...m };
     this.flameMax = this.meta.flameMax;
     this.flame = this.flameMax;
-    this.braise = this.meta.braiseStart;
+    this.braise = this.meta.braiseStart + (opts.zone.startBraise || 0);
     this.phase = 'prep';
     this.wave = 0;            // index de la vague à venir / en cours
     this.wavesCleared = 0;
@@ -314,6 +314,7 @@ export class Sim {
     this.spawnQueue.sort((a, b) => a.t - b.t);
     this.extraElites = 0; this.loan = 0; this.stoked = false; this.stoke = 0;
     this.freeLeak = this.relics.has('cire');
+    this.carnages = 0;
     this.events.push({ t: 'wave_start', wave, boss: wave.boss });
     const used = new Set(wave.groups.map((g) => g.path));
     for (const p of used) this.events.push({ t: 'pod', path: p, x: this.paths[p].pts[0].x, z: this.paths[p].pts[0].z });
@@ -407,7 +408,7 @@ export class Sim {
     if (e.def.boss) { this.braise += 3; this.bossDown = true; }
     this.stats.kills++;
     const kt = this.killTimes; kt.push(this.time); while (kt.length && this.time - kt[0] > 2.2) kt.shift();
-    if (kt.length >= (this.mods.carnage || 4) - (this.relics.has('grelot') ? 1 : 0)) { kt.length = 0; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
+    if (kt.length >= (this.mods.carnage || 4) && (this.carnages || 0) < 2 + (this.relics.has('grelot') ? 1 : 0)) { kt.length = 0; this.carnages = (this.carnages || 0) + 1; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
     this.events.push({ t: 'death', e, loot, noyaux, rich: mul > 1 || bonus > 0 });
     if (e.def.special === 'couvee') this._brood(e, e.def.brood, 'tique');
   }
@@ -544,11 +545,13 @@ export class Sim {
     u.fire = 1;
     e.revealed = 1.5;
     const src = { kind: 'piege', card: def.id, unit: u, fire: !!def.fire || u.burning > 0, mul: u.mul };
+    const exec = (o) => (o.st.stun > 0 || o.st.frozen > 0 ? 2 : 1);
     if (def.splash) {
-      for (const o of this._inRadius(u.x, u.z, def.splash, false)) { this.damage(o, def.dmg * u.mul, src); this.apply(o, def.apply, src); }
+      for (const o of this._inRadius(u.x, u.z, def.splash, false)) { const k = exec(o); if (k > 1) this.events.push({ t: 'combo', e: o, k: 'exec' }); this.damage(o, def.dmg * u.mul * k, src); this.apply(o, def.apply, src); }
       this.events.push({ t: 'aoe', x: u.x, z: u.z, r: def.splash, kind: 'mine' });
     } else {
-      if (def.dmg) this.damage(e, def.dmg * u.mul, src);
+      const k = exec(e);
+      if (def.dmg) { if (k > 1) this.events.push({ t: 'combo', e, k: 'exec' }); this.damage(e, def.dmg * u.mul * k, src); }
       this.apply(e, def.apply, src);
       if (u.burning > 0 && e.alive) this.apply(e, { burn: [6, 4] }, src);
     }
@@ -756,7 +759,8 @@ export class Sim {
   }
 
   // ------------------------------------------------------------------ fin de vague, choix, extraction
-  mult() { return 1 + 0.12 * this.wavesCleared + this.lootBonus + (this.bossDown && this.phase === 'gagne' ? 0.5 : 0); }
+  mult() { return 1 + 0.06 * this.wavesCleared + this.lootBonus; }
+  wavePrime() { return Math.round(40 * (this.zone.lootMul || 1)); }
   _waveCleared() {
     this.wavesCleared++;
     this.projs.length = 0;
@@ -766,7 +770,7 @@ export class Sim {
       if (u.kind === 'piege') { u.uses = u.usesMax; u.spent = false; u.trapCd = 0; }
       if (u.kind === 'creature') u.hp = u.maxHp;
     }
-    const prime = Math.round(15 * (this.zone.lootMul || 1));
+    const prime = this.wavePrime();
     this.bag.ferraille += prime;
     this.events.push({ t: 'wave_clear', wave: this.wave, prime });
     this.wave++;
@@ -811,7 +815,18 @@ export class Sim {
     return out;
   }
   /** Rester use la bougie : après les vagues 3, 5, 7… la mèche fond d'une flamme (jamais la dernière). */
-  stayCost() { return this.wavesCleared >= 3 && this.wavesCleared % 2 === 1 && this.flame > 1 && !this.opts.noBurn ? 1 : 0; }
+  stayCost() { return this.wavesCleared >= 3 && this.wavesCleared % 2 === 1 && !this.opts.noBurn ? 1 : 0; }
+  /** Ce que la nuit accepte en paiement quand la mèche fond. */
+  wickOptions() {
+    if (!this.stayCost()) return [];
+    const out = [];
+    if (this.flame > 1) out.push('flamme');
+    if (this.waveBraise() >= 3) out.push('braises');
+    const u = this.priciest();
+    if (u) out.push('carte');
+    return out;
+  }
+  priciest() { return [...this.units].sort((a, b) => b.def.cost - a.def.cost || b.born - a.born)[0] || null; }
   _rewardOptions() {
     const pool = (this.opts.rewardPool || Object.keys(CARDS)).filter((id) => CARDS[id].rare < 3);
     const out = [];
@@ -849,20 +864,26 @@ export class Sim {
     if (id === 'dent') for (const u of this.units) if (u.kind === 'creature') { u.maxHp = Math.round(u.maxHp * 1.3); u.hp = u.maxHp; }
     this.events.push({ t: 'gain_relic', id });
   }
-  stay() {
+  stay(pay) {
     if (this.phase !== 'choix') return false;
-    const burn = this.stayCost();
-    if (burn) { this.flame -= burn; this.events.push({ t: 'flame', n: burn, why: 'meche', left: this.flame }); }
+    let less = 0;
+    if (this.stayCost()) {
+      const opts = this.wickOptions();
+      if (!opts.includes(pay)) pay = opts[0];
+      if (pay === 'flamme') { this.flame -= 1; this.events.push({ t: 'flame', n: 1, why: 'meche', left: this.flame }); }
+      else if (pay === 'braises') { less = 3; this.events.push({ t: 'wick', pay }); }
+      else if (pay === 'carte') { const u = this.priciest(); if (u) { this.events.push({ t: 'wick', pay, u }); this.removeUnit(u, 'sacrifice'); } }
+    }
     this.offer = null;
     this.phase = 'prep';
-    this.braise += this.waveBraise();
+    this.braise += Math.max(0, this.waveBraise() - less);
     this.drawsBought = 0;
     for (let i = 0; i < this.meta.drawWave; i++) this.drawCard();
     this.events.push({ t: 'prep', wave: this.wave });
     return true;
   }
   leave() {
-    if (this.phase !== 'choix') return false;
+    if (this.phase !== 'choix' && !(this.phase === 'prep' && this.wavesCleared > 0)) return false;
     this._end('parti');
     return true;
   }

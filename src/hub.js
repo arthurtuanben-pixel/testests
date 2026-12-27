@@ -66,7 +66,7 @@ export class Hub {
       const zs = s.zones[z.id]; const open = !z.unlock || (s.zones[z.unlock] && s.zones[z.unlock].cleared);
       return `<button class="zone ${open ? '' : 'locked'}" ${open ? `data-a="go" data-v="${z.id}"` : 'disabled'}>
         <h4>${i + 1}. ${open ? z.name : '???'}</h4><p>${open ? z.sub : 'Fais tomber le maître de la zone précédente.'}</p>
-        <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}${open && z.lootMul > 1 ? ' · butin ×' + String(z.lootMul).replace('.', ',') : ''}</p>${open ? `<p class="cold">${z.modText}</p>` : ''}
+        <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}${open && z.lootMul > 1 ? ' · butin ×' + String(z.lootMul).replace('.', ',') : ''}</p>${open ? `<p class="cold">${z.modText}</p>${z.advice ? `<p>${z.advice}</p>` : ''}` : ''}
         <p class="st">${zs ? (zs.cleared ? '★ Nettoyée' : 'Record : vague ' + zs.best) : open ? 'Jamais visitée' : ''}</p></button>`;
     }).join('');
     this.panel('Où tombe la nuit\u00a0?', `<p class="quote">« Choisis. Elles tombent partout, de toute façon. »</p><div class="zones">${html}</div>

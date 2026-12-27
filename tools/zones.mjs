@@ -16,7 +16,7 @@ await Promise.all(runs.map(async ([zone, deck, wave], i) => {
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|GL Driver|Oscillator/.test(m.text())) logs.push(`[${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message} ${(e.stack || '').split('\n')[1] || ''}`));
   await page.goto(`${url}/index.html?run=${zone}&auto=1&deck=${deck}&speed=2&wave=${wave}&rich=1`);
-  await page.waitForFunction(() => window.__game && window.__game.run, null, { timeout: 30000 }).catch(() => logs.push('pas de partie'));
+  await page.waitForFunction(() => window.__game && window.__game.run, null, { timeout: 120000 }).catch(() => logs.push('pas de partie'));
   await page.waitForTimeout(+secs * 500);
   await page.screenshot({ path: `${out}/${zone}-v${wave + 1}-a.png` });
   await page.waitForTimeout(+secs * 500);

@@ -388,8 +388,9 @@ export class View {
       }
       case 'combo': {
         const v = this.enemies.get(ev.e.uid); if (!v) break; const y = this._ey(ev.e);
-        this.h.floater(V.set(ev.e.x, y + 0.7, ev.e.z), ev.k === 'huile' ? 'Huile + feu ×2' : 'Gelée : éclat ×1,5', ev.k === 'huile' ? 'fire combo' : 'cold combo');
+        this.h.floater(V.set(ev.e.x, y + 0.7, ev.e.z), ev.k === 'huile' ? 'Huile + feu ×2' : ev.k === 'exec' ? 'Exécution ×2' : 'Gelée : éclat ×1,5', ev.k === 'huile' ? 'fire combo' : ev.k === 'exec' ? 'loot rich combo' : 'cold combo');
         if (ev.k === 'huile') { v.flash = 1; this._blaze(ev.e.x, ev.e.z, 1); }
+        else if (ev.k === 'exec') { v.flash = 1; P.burst(ev.e.x, y, ev.e.z, 16, 2.8, 0.5, 0.09, 0xfff1b0, 5); this._ring(ev.e.x, ev.e.z, 0.8, 0xffe08a, 0.3); }
         else { P.burst(ev.e.x, y, ev.e.z, 14, 2.6, 0.5, 0.09, 0xbfefff, 5); P.emit(ev.e.x, y, ev.e.z, 0, 0, 0, 0.1, 0.4, 0xe8fbff, 0); this._ring(ev.e.x, ev.e.z, 0.7, 0xbfefff, 0.3); this._flash(ev.e.x, 1, ev.e.z, 0x9fdcf0, 0.9); }
         break;
       }
