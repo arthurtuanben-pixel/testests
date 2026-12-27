@@ -17,3 +17,7 @@
 - **Météo de zone** : pluie (brûlures plus courtes, foudre +1 saut), grand froid (gel plus fort, l'huile ne ralentit plus), cendres (brûlures plus fortes, carnage à 3).
 - **Le visage du Cirier n'est pas dans le cadre pendant les vagues** : un champ plus large écrasait le fond du plateau. On voit ses mains ; la caméra remonte vers lui pour les dialogues, le choix et la fin.
 - **Sons** : vérifiés par mesures (niveaux, absence de saturation et de clics), pas à l'oreille : à écouter au réveil.
+- **Téléphone en paysage** : la maquette pivote d'un quart de tour (les machines arrivent par la droite, l'hôte est à droite) pour occuper la largeur de l'écran : les cases y font plus du double de surface. En portrait et sur PC, l'orientation d'origine est conservée.
+- **three.js** : regroupé et minifié en un seul module avec esbuild (2,2 Mo → 0,76 Mo). Le jeu lui-même reste sans build.
+- **Rester/partir** (après la critique n°2) : prime de vague à plat (40 × zone), multiplicateur +0,06 par vague. Au bot : partir à la vague 3 rapporte ~200 dans la Clairière, ~300 au Marais, ~450 au Col ; une veillée complète ~850–1900 selon la zone, avec 25 à 75 % de chances d'y arriver selon le deck.
+- **La mèche** : quand elle fond, on choisit ce que la nuit prend (une flamme, trois braises ou la carte posée la plus chère).

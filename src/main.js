@@ -178,7 +178,7 @@ class Game {
     if (name === 'hote') return a < 0.85 ? { pos: [0, 8.2, 13], tgt: [0, 5.2, -8], fov: 58 } : { pos: [0, 7.2, 9.5], tgt: [0, 5.6, -8], fov: 50 };
     if (name === 'hoteModal') return a < 0.85 ? { pos: [0, 9.5, 10], tgt: [0, 0.5, -5.3], fov: 60 } : { pos: [0, 6.6, 6.4], tgt: [0, 0.6, -5.3], fov: 50 };
     if (name === 'large') return a < 0.85 ? { pos: [4, 12, 24], tgt: [0, 3.5, -4], fov: 62 } : { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
-    if (name === 'titre') return a < 0.85 ? { pos: [1.5, 9.5, 17], tgt: [0, 4.6, -8], fov: 58 } : { pos: [4, 7.6, 11.5], tgt: [-5.5, 4.4, -8], fov: 50 };
+    if (name === 'titre') return a < 0.85 ? { pos: [0.6, 7.4, 5.5], tgt: [0, 3.9, -8], fov: 54 } : { pos: [4, 7.6, 11.5], tgt: [-5.5, 4.4, -8], fov: 50 };
     const hs = this.cabin.hotspots && this.cabin.hotspots[name];
     if (hs) return { pos: hs.cam.toArray(), tgt: hs.target.toArray(), fov: a < 0.85 ? 62 : 50 };
     return { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
@@ -194,35 +194,45 @@ class Game {
   /** Cadre la maquette dans la zone libre de l'écran, quel que soit le format. */
   fitBoard() {
     const a = this.camera.aspect; const H = innerHeight, W = innerWidth;
-    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 12.2, 9.6], tgt: [0, 0, -0.7], fov: 48 };
+    // téléphone en paysage : la maquette pivote d'un quart de tour pour occuper la largeur (les machines vont de droite à gauche)
+    const rot = a > 1.5 && H < 520;
+    this.rot = rot;
+    const base = rot ? { pos: [8.5, 12.5, 0], tgt: [0, 0, 0], fov: 44 }
+      : a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 12.2, 9.6], tgt: [0, 0, -0.7], fov: 48 };
     const cs = getComputedStyle(document.documentElement);
     const ch = parseFloat(cs.getPropertyValue('--ch')) || 134;
     const topPx = a < 0.85 ? 150 : H < 480 ? 42 : 56, botPx = ch + (a < 0.85 ? 44 : H < 480 ? 6 : 14);
-    const nT = 1 - (2 * topPx) / H, nB = -1 + (2 * botPx) / H, nL = -0.97, nR = 0.97;
+    const nT = 1 - (2 * topPx) / H, nB = -1 + (2 * botPx) / H;
+    const nL = rot ? -1 + (2 * 226) / W : -0.97, nR = rot ? 1 - (2 * 150) / W : 0.97;
     const cam = this.fitCam; cam.aspect = a; cam.fov = base.fov; cam.updateProjectionMatrix();
     const tgt = new THREE.Vector3().fromArray(base.tgt); const dir = new THREE.Vector3().fromArray(base.pos).sub(tgt); const dist = dir.length(); dir.normalize();
     const pts = [];
     for (const x of [-3.85, 3.85]) for (const z of [-4.85, 4.85]) pts.push(new THREE.Vector3(x, 0.1, z));
-    for (const x of [-3.5, 3.5]) { pts.push(new THREE.Vector3(x, 1.5, -4.5)); pts.push(new THREE.Vector3(x, 1.0, 4.6)); }
+    for (const x of [-3.5, 3.5]) { pts.push(new THREE.Vector3(x, rot ? 1.2 : 1.5, -4.5)); pts.push(new THREE.Vector3(x, 1.0, 4.6)); }
     const v = new THREE.Vector3();
-    const box = (m, dz) => {
-      cam.position.copy(tgt).addScaledVector(dir, dist * m); cam.position.z += dz;
-      cam.lookAt(tgt.x, tgt.y, tgt.z + dz); cam.updateMatrixWorld(true);
+    // dv : décalage le long de l'axe « profondeur à l'écran », dh : le long de l'axe « largeur à l'écran »
+    const AV = rot ? 'x' : 'z', AH = rot ? 'z' : 'x';
+    const box = (m, dv, dh) => {
+      cam.position.copy(tgt).addScaledVector(dir, dist * m); cam.position[AV] += dv; cam.position[AH] += dh;
+      v.copy(tgt); v[AV] += dv; v[AH] += dh;
+      cam.lookAt(v); cam.updateMatrixWorld(true);
       let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
       for (const p of pts) { v.copy(p).project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
-      return { w: x1 - x0, h: y1 - y0, cy: (y0 + y1) / 2 };
+      return { w: x1 - x0, h: y1 - y0, cy: (y0 + y1) / 2, cx: (x0 + x1) / 2 };
     };
-    let m = 1, dz = 0;
-    for (let i = 0; i < 16; i++) {
-      let b = box(m, dz);
+    let m = 1, dv = 0, dh = 0;
+    for (let i = 0; i < 18; i++) {
+      let b = box(m, dv, dh);
       const s = Math.max(b.w / (nR - nL), b.h / (nT - nB));
-      m = Math.min(2.6, Math.max(0.5, m * Math.pow(s, 0.85)));
-      b = box(m, dz);
-      const b2 = box(m, dz + 0.2); const d = (b2.cy - b.cy) / 0.2;
-      if (Math.abs(d) > 1e-4) dz = Math.max(-6, Math.min(6, dz - ((b.cy - (nT + nB) / 2) / d) * 0.8));
+      m = Math.min(2.6, Math.max(0.45, m * Math.pow(s, 0.85)));
+      b = box(m, dv, dh);
+      const bv = box(m, dv + 0.2, dh); const d = (bv.cy - b.cy) / 0.2;
+      if (Math.abs(d) > 1e-4) dv = Math.max(-6, Math.min(6, dv - ((b.cy - (nT + nB) / 2) / d) * 0.8));
+      if (rot) { b = box(m, dv, dh); const bh = box(m, dv, dh + 0.2); const e = (bh.cx - b.cx) / 0.2; if (Math.abs(e) > 1e-4) dh = Math.max(-6, Math.min(6, dh - ((b.cx - (nL + nR) / 2) / e) * 0.8)); }
     }
-    box(m, dz);
-    return { pos: cam.position.toArray(), tgt: [tgt.x, tgt.y, tgt.z + dz], fov: base.fov };
+    box(m, dv, dh);
+    const t2 = tgt.clone(); t2[AV] += dv; t2[AH] += dh;
+    return { pos: cam.position.toArray(), tgt: t2.toArray(), fov: base.fov };
   }
   project(v3) { const v = v3.clone().project(this.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; }
   shake(s) { const k = this.save.options.shake; this.shakeAmt = Math.min(1.2, Math.max(this.shakeAmt, s * k)); if (s > 0.3) this.cabin.shake(Math.min(1, s * k)); }
@@ -613,7 +623,7 @@ class Game {
       case 'refus': this.ui.toast(ev.why); A.sfx('card_invalid'); break;
       case 'wave_start': {
         A.sfx('bell'); host.gesture('cloche'); if (this.cabin.ringBell) this.cabin.ringBell();
-        if (!this.portrait && r.sel < 0 && !this.ui.drag) this.camKick = 0.45;
+        if (!this.portrait && !this.rot && r.sel < 0 && !this.ui.drag) this.camKick = 0.45;
         const boss = ev.boss;
         this.ui.banner(boss ? ENEMIES[boss].name : 'Vague ' + (sim.wave + 1), boss ? 'Il arrive.' : pickLine('bell'), boss ? 'boss' : '');
         A.music(boss ? 'boss' : 'wave');
