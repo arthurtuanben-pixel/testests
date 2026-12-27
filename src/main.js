@@ -385,7 +385,7 @@ class Game {
     this.state = 'run'; this.speed = tutorial ? 1 : this.save.options.speed || 1; this.paused = false; this.speedHold = false;
     // lumière propre à la maquette (index 4) : elle luit doucement, comme par magie
     const acc = new THREE.Color(zone.palette.accent).lerp(new THREE.Color(0xffd0a0), 0.45);
-    setLight(4, 0, 4.6, 0.8, acc, 0.95, 13.5);
+    setLight(4, 0, 7.2, 0.8, acc, 0.92, 18);
     G.uAmbient.value.setRGB(...zone.palette.amb);
     this.ui.closeScreen(); this.ui.closeModal();
     this.ui.show('hud', 'hand', 'actions'); this.ui.select(-1); this.ui._handKey = ''; this.ui._hudKey = ''; this.ui._actKey = '';
