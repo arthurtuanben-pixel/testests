@@ -4,6 +4,7 @@ import { CARDS, levelMul } from './data/cards.js';
 import { ENEMIES } from './data/enemies.js';
 import { COLS, ROWS, expandPath, cellX, cellZ, makeWave } from './data/zones.js';
 import { RELIC_IDS } from './data/relics.js';
+import { CONTRACTS, CONTRACT_IDS } from './data/contracts.js';
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -55,6 +56,9 @@ export class Sim {
     this.minuit = 0;
     this.killTimes = [];
     this.relics = new Set(opts.relics || []);
+    // contrat de veillée (facultatif) : { id, n, done }
+    this.contract = opts.noContract ? null : { id: opts.contract || CONTRACT_IDS[Math.floor(this.rand() * CONTRACT_IDS.length)], n: 0, done: false };
+    this.cleanStreak = 0; this.waveLeaks = 0;
     this.freeLeak = false;
     this.stoke = 0; this.stoked = false;
     this.offer = null;
@@ -125,6 +129,14 @@ export class Sim {
     this.hand.push(id);
     if (!silent) this.events.push({ t: 'draw', id });
     return id;
+  }
+  /** Avance le contrat de veillée ; tenu, il met un noyau dans le sac. */
+  _contract(id, n = 1, set = false) {
+    const c = this.contract;
+    if (!c || c.done || c.id !== id) return;
+    c.n = set ? Math.max(c.n, n) : c.n + n;
+    const goal = CONTRACTS[id].goal;
+    if (c.n >= goal) { c.n = goal; c.done = true; this.bag.noyaux += 1; this.events.push({ t: 'contract', id }); }
   }
   /** Attiser : une fois par vague, toutes les tourelles tirent 50 % plus vite pendant 6 s. */
   attise() {
@@ -219,6 +231,7 @@ export class Sim {
       if (u.kind !== 'creature' || !u.def.tags.includes('bete')) continue;
       for (const o of this.units) if (o !== u && o.kind === 'creature' && o.def.tags.includes('bete') && Math.abs(o.c - u.c) <= 1 && Math.abs(o.r - u.r) <= 1) u.pack++;
     }
+    this._contract('meute', this.units.filter((u) => u.kind === 'creature' && u.def.tags.includes('bete')).length, true);
     // positions des unités de chemin le long de chaque chemin
     this.pathUnits = this.paths.map((p) => {
       const list = [];
@@ -255,6 +268,7 @@ export class Sim {
     if (this.relics.has('lame')) gain += 1;
     this.braise += gain;
     this.stats.sacrificed++;
+    this._contract('donateur');
     this.events.push({ t: 'sacrifice', u, gain });
     this.removeUnit(u, 'sacrifice');
     for (let i = 0; i < draw; i++) this.drawCard();
@@ -314,6 +328,7 @@ export class Sim {
     this.spawnQueue.sort((a, b) => a.t - b.t);
     this.extraElites = 0; this.loan = 0; this.stoked = false; this.stoke = 0;
     this.freeLeak = this.relics.has('cire');
+    this.waveLeaks = 0;
     this.carnages = 0;
     this.events.push({ t: 'wave_start', wave, boss: wave.boss });
     const used = new Set(wave.groups.map((g) => g.path));
@@ -379,13 +394,13 @@ export class Sim {
     if (!ap || !e.alive) return;
     const st = e.st; const boss = e.def.boss;
     const M = this.mods;
-    if (ap.burn) { st.burn = Math.max(st.burn, ap.burn[1] * (M.burnDur || 1) * (this.relics.has('pierre') ? 1.5 : 1)); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1) * (M.burnDps || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
+    if (ap.burn) { if (st.burn <= 0) this._contract('bucher'); st.burn = Math.max(st.burn, ap.burn[1] * (M.burnDur || 1) * (this.relics.has('pierre') ? 1.5 : 1)); st.burnDps = Math.max(st.burnDps, ap.burn[0] * (src.burnMul || 1) * (src.mul || 1) * (M.burnDps || 1)); st.burnCard = src.card || st.burnCard; this.events.push({ t: 'status', e, s: 'burn' }); }
     if (ap.poison) { st.poison = Math.max(st.poison, ap.poison[1]); st.poisonDps = Math.max(st.poisonDps, ap.poison[0] * (src.mul || 1)); st.poisonCard = src.card || st.poisonCard; }
     if (ap.oil) { if (st.oil <= 0) this.events.push({ t: 'status', e, s: 'oil' }); st.oil = Math.max(st.oil, ap.oil * (this.relics.has('suie') ? 2 : 1)); }
     if (ap.slow) { const amt = Math.min(0.8, ap.slow[0] * (M.slowMul || 1)) * (boss ? 0.5 : 1); if (amt >= st.slowAmt || st.slow <= 0) st.slowAmt = amt; st.slow = Math.max(st.slow, ap.slow[1]); }
     if (ap.rust) { if (st.rust <= 0) this.events.push({ t: 'status', e, s: 'rust' }); st.rust = Math.max(st.rust, ap.rust); }
     if (ap.stun) { const d = ap.stun * (boss ? 0.3 : 1); if (st.stun < d) { st.stun = d; this.events.push({ t: 'status', e, s: 'stun' }); } }
-    if (ap.freeze) { const d = ap.freeze * (M.freezeMul || 1) * (boss ? 0.3 : 1); st.stun = Math.max(st.stun, d); st.frozen = Math.max(st.frozen, d); this.events.push({ t: 'status', e, s: 'freeze' }); }
+    if (ap.freeze) { if (st.frozen <= 0) this._contract('givreur'); const d = ap.freeze * (M.freezeMul || 1) * (boss ? 0.3 : 1); st.stun = Math.max(st.stun, d); st.frozen = Math.max(st.frozen, d); this.events.push({ t: 'status', e, s: 'freeze' }); }
     if (ap.mark) st.mark = Math.max(st.mark, ap.mark);
   }
   kill(e, src = {}) {
@@ -408,7 +423,7 @@ export class Sim {
     if (e.def.boss) { this.braise += 3; this.bossDown = true; }
     this.stats.kills++;
     const kt = this.killTimes; kt.push(this.time); while (kt.length && this.time - kt[0] > 2.2) kt.shift();
-    if (kt.length >= (this.mods.carnage || 4) && (this.carnages || 0) < 2 + (this.relics.has('grelot') ? 1 : 0)) { kt.length = 0; this.carnages = (this.carnages || 0) + 1; this.braise += 1; this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
+    if (kt.length >= (this.mods.carnage || 4) && (this.carnages || 0) < 2 + (this.relics.has('grelot') ? 1 : 0)) { kt.length = 0; this.carnages = (this.carnages || 0) + 1; this.braise += 1; this._contract('carnassier'); this.stats.carnages = (this.stats.carnages || 0) + 1; this.events.push({ t: 'braise', e, n: 1, carnage: true }); }
     this.events.push({ t: 'death', e, loot, noyaux, rich: mul > 1 || bonus > 0 });
     if (e.def.special === 'couvee') this._brood(e, e.def.brood, 'tique');
   }
@@ -528,7 +543,7 @@ export class Sim {
       if (!e.alive) continue;
       if (e.d >= p.len - 0.3) {
         e.alive = false;
-        this.stats.leaks++;
+        this.stats.leaks++; this.waveLeaks++;
         this.events.push({ t: 'leak', e });
         if (this.freeLeak && !def.boss) { this.freeLeak = false; this.events.push({ t: 'relic', id: 'cire' }); } else this.loseFlame(def.leak, 'fuite');
         if (this.phase === 'perdu') return;
@@ -547,11 +562,11 @@ export class Sim {
     const src = { kind: 'piege', card: def.id, unit: u, fire: !!def.fire || u.burning > 0, mul: u.mul };
     const exec = (o) => (o.st.stun > 0 || o.st.frozen > 0 ? 2 : 1);
     if (def.splash) {
-      for (const o of this._inRadius(u.x, u.z, def.splash, false)) { const k = exec(o); if (k > 1) this.events.push({ t: 'combo', e: o, k: 'exec' }); this.damage(o, def.dmg * u.mul * k, src); this.apply(o, def.apply, src); }
+      for (const o of this._inRadius(u.x, u.z, def.splash, false)) { const k = exec(o); if (k > 1) { this.events.push({ t: 'combo', e: o, k: 'exec' }); this._contract('bourreau'); } this.damage(o, def.dmg * u.mul * k, src); this.apply(o, def.apply, src); }
       this.events.push({ t: 'aoe', x: u.x, z: u.z, r: def.splash, kind: 'mine' });
     } else {
       const k = exec(e);
-      if (def.dmg) { if (k > 1) this.events.push({ t: 'combo', e, k: 'exec' }); this.damage(e, def.dmg * u.mul * k, src); }
+      if (def.dmg) { if (k > 1) { this.events.push({ t: 'combo', e, k: 'exec' }); this._contract('bourreau'); } this.damage(e, def.dmg * u.mul * k, src); }
       this.apply(e, def.apply, src);
       if (u.burning > 0 && e.alive) this.apply(e, { burn: [6, 4] }, src);
     }
@@ -770,6 +785,9 @@ export class Sim {
       if (u.kind === 'piege') { u.uses = u.usesMax; u.spent = false; u.trapCd = 0; }
       if (u.kind === 'creature') u.hp = u.maxHp;
     }
+    if (this.waveLeaks === 0) this.cleanStreak++; else this.cleanStreak = 0;
+    this._contract('porte', this.cleanStreak, true);
+    if (this.braise >= 6) this._contract('econome');
     const prime = this.wavePrime();
     this.bag.ferraille += prime;
     this.events.push({ t: 'wave_clear', wave: this.wave, prime });

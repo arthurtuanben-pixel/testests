@@ -81,6 +81,8 @@ img { image-rendering: pixelated; }
 .foe img { width: 100%; height: 100%; display: block; }
 .foe b { position: absolute; right: 1px; bottom: -3px; font-size: 20px; font-weight: normal; color: var(--creme); text-shadow: 0 0 3px #000, 0 2px 0 #000; }
 .foe.boss { border-color: var(--rouge); box-shadow: 0 0 8px rgba(221,60,64,.6); }
+.contrat { margin-top: 5px; padding: 1px 6px 3px; font-size: 18px; line-height: 1; color: var(--froid); border: 1px solid var(--acier); border-radius: 4px; background: rgba(35,51,92,.35); cursor: help; pointer-events: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contrat.done { color: var(--or); border-color: var(--or); background: rgba(236,199,102,.12); }
 .foe.new::after { content: 'nouveau'; position: absolute; left: -2px; top: -9px; font-size: 13px; background: var(--rouge); color: #fff; padding: 0 3px; border-radius: 2px; }
 
 /* ------------------------------------------------------------------ dialogue du Cirier */
@@ -256,7 +258,7 @@ img { image-rendering: pixelated; }
 .lore { font-family: var(--txt); font-size: 21px; line-height: 1.08; color: var(--cire); white-space: pre-line; border-left: 3px solid var(--acier); padding-left: 10px; margin: 8px 0; }
 .secret { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--brun); }
 .secret h4 { margin: 0; font-size: 26px; font-weight: normal; } .secret p { margin: 0; font-size: 18px; }
-#toast { position: absolute; left: 50%; bottom: calc(var(--ch) + 60px + var(--safe-b)); transform: translateX(-50%); z-index: 70; font-size: 24px; padding: 5px 14px 8px; background: rgba(11,8,6,.94); border: 2px solid var(--braise); border-radius: 6px; color: var(--creme); text-shadow: 0 2px 0 #000; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; animation: toastin 2.4s forwards; }
+#toast { position: absolute; left: 50%; bottom: calc(var(--ch) + 24px + var(--safe-b)); transform: translateX(-50%); z-index: 70; font-size: 24px; padding: 5px 14px 8px; background: rgba(11,8,6,.94); border: 2px solid var(--braise); border-radius: 6px; color: var(--creme); text-shadow: 0 2px 0 #000; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; animation: toastin 2.4s forwards; }
 #toast.top { bottom: auto; top: calc(8px + var(--safe-t)); z-index: 95; }
 @media (max-width: 720px) { #toast { white-space: normal; text-align: center; width: max-content; max-width: 92vw; font-size: 21px; line-height: 1; } }
 #bossbar { position: absolute; left: 50%; top: calc(86px + var(--safe-t)); transform: translateX(-50%); width: min(420px, 60vw); text-align: center; z-index: 12; pointer-events: none; }

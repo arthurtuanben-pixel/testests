@@ -288,3 +288,19 @@ test('partir depuis la préparation : possible après la première vague, pas av
   sim.wavesCleared = 2; sim.wave = 2; sim.bag.ferraille = 100;
   assert.equal(sim.leave(), true); assert.equal(sim.outcome, 'parti');
 });
+
+test('contrat de veillée : tenu, il met un noyau dans le sac', async () => {
+  const { CONTRACTS, CONTRACT_IDS } = await import('../src/data/contracts.js');
+  assert.ok(CONTRACT_IDS.length >= 6);
+  for (const id of CONTRACT_IDS) assert.ok(CONTRACTS[id].goal >= 1 && CONTRACTS[id].text.length > 10);
+  const sim = mk({ contract: 'donateur' }); sim.braise = 30; sim.hand = ['chevre', 'chevre', 'chevre'];
+  for (const r of [1, 2]) { sim.playCard(0, { c: 1, r }); }
+  sim.playCard(0, { c: 2, r: 2 });
+  const n0 = sim.bag.noyaux;
+  for (const u of [...sim.units]) sim.sacrifice(u);
+  assert.ok(sim.contract.done); assert.equal(sim.bag.noyaux, n0 + 1);
+  const s2 = mk({ contract: 'bucher' }); s2.phase = 'vague';
+  for (let i = 0; i < 12; i++) s2.apply(s2.spawn('blinde', 0, 2), { burn: [1, 2] });
+  assert.ok(s2.contract.done);
+  assert.equal(mk({ noContract: true }).contract, null);
+});

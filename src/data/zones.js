@@ -44,7 +44,7 @@ export const ZONES = [
   },
   {
     id: 'cratere', name: 'Le Cratère', sub: 'L\'endroit exact où la première est tombée.',
-    hpMul: 3.9, lootMul: 3, startBraise: 3, advice: 'Trois maîtres reviennent. Viens avec un deck renforcé (★) et la cabane améliorée.', waves: 12, boss: 'archange', unlock: 'col', final: true,
+    hpMul: 4.2, lootMul: 3, startBraise: 3, advice: 'Trois maîtres reviennent. Viens avec un deck renforcé (★) et la cabane améliorée.', waves: 12, boss: 'archange', unlock: 'col', final: true,
     paths: [
       [[1, 0], [1, 4], [5, 4], [5, 7], [3, 7], [3, 8]],
       [[5, 0], [5, 2], [3, 2], [3, 4], [5, 4], [5, 7], [3, 7], [3, 8]],

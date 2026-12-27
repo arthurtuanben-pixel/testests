@@ -109,6 +109,7 @@ export const LINES = {
   choiceLeave: ['Tu pars déjà ? La nuit est jeune.', 'Prudent. Vivant. Ennuyeux.', 'Emporte. Je garde la table chaude.', 'Tu reviendras. Ils reviennent tous.'],
   choiceAsk: ['Pars avec ton sac. Ou reste, et remplis-le.', 'La suivante est plus grosse. Le sac aussi.', 'Alors ? La porte, ou la table ?', 'Tu peux encore partir. Je dis ça pour être poli.'],
   reward: ['Prends-en une. Elle est à toi si tu repars vivant.', 'J\'ai trouvé ça dans la cire. Choisis.', 'Une carte. Cadeau. Rien n\'est gratuit.'],
+  contractDone: ['Contrat tenu. Je paie toujours.', 'Un noyau. Ne le perds pas en route.', 'Bien joué. Ça m\'agace.'],
   relic: ['Une breloque. Elle ne quittera pas cette table.', 'Choisis. Ça porte chance. À moi, surtout.', 'Des vieilleries. Elles marchent encore.'],
   defeat: ['La flamme est morte. Le sac est à moi.', 'Tout ce que tu portais… je le fondrai.', 'Rendors-toi. On recommencera.', 'Tu as voulu une vague de trop. Ils en veulent tous une de trop.'],
   extract: ['Va. La porte n\'est pas fermée pour ceux qui savent s\'arrêter.', 'Bonne nuit de travail.', 'Compte ta ferraille. Moi, je compte les bougies.'],

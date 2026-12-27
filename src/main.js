@@ -13,6 +13,7 @@ import { loadSave, writeSave } from './save.js';
 import { metaFromSave, LINES, pickLine } from './data/meta.js';
 import { Hub } from './hub.js';
 import { RELICS } from './data/relics.js';
+import { CONTRACTS } from './data/contracts.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fr = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -192,7 +193,7 @@ class Game {
   /** Cadre la maquette dans la zone libre de l'écran, quel que soit le format. */
   fitBoard() {
     const a = this.camera.aspect; const H = innerHeight, W = innerWidth;
-    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 10.5, 11.5], tgt: [0, 0, -0.8], fov: 50 };
+    const base = a < 0.85 ? { pos: [0, 17, 8.5], tgt: [0, 0, -1.2], fov: 60 } : a < 1.3 ? { pos: [0, 14, 11], tgt: [0, 0, -1], fov: 54 } : { pos: [0, 12.2, 9.6], tgt: [0, 0, -0.7], fov: 48 };
     const cs = getComputedStyle(document.documentElement);
     const ch = parseFloat(cs.getPropertyValue('--ch')) || 134;
     const topPx = a < 0.85 ? 150 : H < 480 ? 42 : 56, botPx = ch + (a < 0.85 ? 44 : H < 480 ? 6 : 14);
@@ -358,7 +359,7 @@ class Game {
     const opts = { zone, deck: [...save.deck], levels: { ...save.collection }, seed: (Date.now() & 0xffffff) + save.stats.runs * 13, meta: metaFromSave(save) };
     if (tutorial) {
       // première veillée guidée : pioche (lue depuis la fin) et premières vagues écrites à la main
-      opts.noShuffle = true; opts.noOffers = true;
+      opts.noShuffle = true; opts.noOffers = true; opts.noContract = true;
       opts.deck = ['chien', 'cloueuse', 'machoires', 'mortier', 'allumette', 'cloueuse', 'chien', 'mortier', 'chevre', 'allumette', 'machoires', 'cloueuse'];
       opts.meta.handStart = 3; opts.meta.braiseStart = 5;
       opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 6, gap: 0.38, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 3, gap: 1.6, delay: 0, path: 0 }, { type: 'tique', count: 6, gap: 0.4, delay: 4, path: 0 }] } : null);
@@ -394,7 +395,7 @@ class Game {
     this.audio.music('prep'); this.audio.setIntensity(0);
     this.psx.postUniforms.uDesat.value = 0; this.psx.postUniforms.uPulse.value = 0;
     save.stats.runs++; this.persist();
-    if (tutorial) this.tutorial(); else { this.ui.banner(zone.name, zone.sub); this.bark('zone.' + zone.id, true); if (zone.modText && zone !== ZONES[0]) setTimeout(() => { if (this.run && this.run.zone === zone) this.ui.toast(zone.modText); }, 3200); }
+    if (tutorial) this.tutorial(); else { this.ui.banner(zone.name, zone.sub); this.bark('zone.' + zone.id, true); if (sim.contract) setTimeout(() => { if (this.run && this.run.sim === sim) this.ui.say('Un contrat : « ' + CONTRACTS[sim.contract.id].name + ' ». ' + CONTRACTS[sim.contract.id].text + ' Un noyau si tu le tiens.', { hold: 5200, bark: true }); }, 6500); if (zone.modText && zone !== ZONES[0]) setTimeout(() => { if (this.run && this.run.zone === zone) this.ui.toast(zone.modText); }, 3200); }
   }
   endRunScene() {
     const r = this.run; if (!r) return;
@@ -436,8 +437,10 @@ class Game {
       if (!r.tuto && sim.wavesCleared > 0) acts.push({ id: 'leave', label: 'Partir', sub: Math.round(sim.bag.ferraille * sim.mult()) + ' ferraille', cls: 'petit froid' });
     } else if (sim.phase === 'vague' && (!r.tuto || r.tuto.step >= 9)) { acts.push({ id: 'attise', label: 'Attiser', sub: sim.stoked ? (sim.stoke > 0 ? 'tes tourelles s\'emballent' : 'déjà fait cette vague') : 'une fois par vague', cls: sim.stoked ? 'petit' : 'rouge', disabled: sim.stoked }); acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw }); }
     ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell' || a.id === 'attise'));
-    if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen);
-    else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…'); } else ui.setWaveBox(null);
+    const ct = sim.contract; const cd = ct && CONTRACTS[ct.id];
+    const ctHtml = ct ? `<div class="contrat ${ct.done ? 'done' : ''}" data-tip="<b>Contrat : ${cd.name}</b>${cd.text}<br>Tenu, il met 1 noyau dans ton sac.">${ct.done ? '✓' : '◆'} ${cd.name} ${ct.done ? '' : ct.n + '/' + cd.goal}</div>` : '';
+    if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen, ctHtml);
+    else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…', null, ctHtml); } else ui.setWaveBox(null);
     ui.setRelics([...sim.relics].map((id) => RELICS[id]), sim.phase === 'prep' || sim.phase === 'vague');
     let boss = null; for (const e of sim.enemies) if (e.def.boss) boss = e;
     ui.setBoss(boss ? boss.def.name : null, boss ? boss.hp / boss.maxHp : 0, boss && boss.shieldOn);
@@ -641,6 +644,7 @@ class Game {
       }
       case 'wick': if (ev.pay === 'carte' && ev.u) this.ui.toast('La nuit prend : ' + ev.u.def.name + '.'); else this.ui.toast('La nuit prend trois braises.'); host.gesture('prendre'); break;
       case 'gain_card': A.sfx('reward'); break;
+      case 'contract': A.sfx('secret'); A.sfx('loot_core'); this.ui.banner('Contrat tenu', CONTRACTS[ev.id].name + ' : +1 noyau dans le sac', 'petit'); this.bark('contractDone', true, 'amuse'); break;
       case 'gain_relic': A.sfx('secret'); this.ui.toast(RELICS[ev.id].name + ' : ' + RELICS[ev.id].text); break;
       case 'relic': if (ev.id === 'cire') { this.ui.toast('Cire d\'abeille : la porte tient bon.'); A.sfx('shield_hit'); } break;
       case 'prep': host.gesture('donner'); break;

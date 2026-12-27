@@ -95,15 +95,17 @@ export class UI {
   _bump(id) { const e = $(id); if (e) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } }
   rect(id) { const e = $(id); return e ? e.getBoundingClientRect() : null; }
 
-  setWaveBox(summary, title, seen) {
-    if (!summary) { this.hide('wave'); return; }
+  setWaveBox(summary, title, seen, extra = '') {
+    if (!summary) { if (this._waveKey !== 'off') { this._waveKey = 'off'; this.hide('wave'); } return; }
+    const key = title + '|' + summary.map((f) => f.type + f.count).join(',') + '|' + extra;
+    if (key === this._waveKey) return;
+    this._waveKey = key;
     this.show('wave');
     this.el.wave.innerHTML = `<h4>${esc(title)}</h4><div class="foes">${summary.map((f) => {
       const d = ENEMIES[f.type];
       return `<div class="foe ${d.boss ? 'boss' : ''} ${seen && !seen[f.type] ? 'new' : ''}" data-tip="<b>${esc(d.name)}</b>${esc(d.text)}"><img src="${thumb('e:' + f.type)}" alt="${esc(d.name)}">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${extra}`;
   }
-
   setRelics(list, show) {
     let el = document.getElementById('relics');
     if (!el) { el = h('<div id="relics"></div>'); $('ui').appendChild(el); }
