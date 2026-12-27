@@ -214,6 +214,9 @@ test('attiser : une fois par vague, les tourelles tirent plus vite', () => {
   sim.startWave();
   assert.equal(sim.attise(), true); assert.ok(sim.stoke > 0);
   assert.equal(sim.attise(), false, 'une seule fois');
+  sim.braise = 9; sim.hand = ['cloueuse']; sim.playCard(0, { c: 2, r: 3 });
+  for (let i = 0; i < 130 && sim.stoke > 0; i++) sim.update(0.05);
+  assert.ok(sim.units[0].disabled > 0, 'après l\'emballement, les tourelles s\'essoufflent');
 });
 
 test('carnage : quatre machines détruites coup sur coup rendent une braise', () => {

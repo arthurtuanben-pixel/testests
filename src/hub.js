@@ -64,19 +64,34 @@ export class Hub {
   }
 
   // ------------------------------------------------------------------ zones
+  /** Petite carte pixel d'une zone : sol, chemin, décor, largages (rouge), cabane (or). */
+  zoneMap(z) {
+    this._maps = this._maps || {};
+    if (this._maps[z.id]) return this._maps[z.id];
+    const S = 8, cv = document.createElement('canvas'); cv.width = 7 * S; cv.height = 9 * S; const x = cv.getContext('2d');
+    const hex = (n, f = 1) => '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => Math.min(255, Math.round(v * f)).toString(16).padStart(2, '0')).join('');
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 7; c++) { x.fillStyle = hex((c + r) % 2 ? z.palette.ground : z.palette.ground2, 0.8); x.fillRect(c * S, r * S, S, S); }
+    for (const [c, r] of z.blocks) { x.fillStyle = hex(z.palette.ground2, 0.4); x.fillRect(c * S + 2, r * S + 2, S - 4, S - 4); }
+    for (const way of z.paths) for (let i = 0; i < way.length - 1; i++) {
+      let [c, r] = way[i]; const [c2, r2] = way[i + 1];
+      while (c !== c2 || r !== r2) { x.fillStyle = hex(z.palette.path, 1.1); x.fillRect(c * S + 1, r * S + 1, S - 2, S - 2); c += Math.sign(c2 - c); r += Math.sign(r2 - r); }
+    }
+    for (const way of z.paths) { const [c, r] = way[0]; x.fillStyle = '#ff3a2a'; x.fillRect(c * S + 2, r * S + 2, S - 4, S - 4); const [c1, r1] = way[way.length - 1]; x.fillStyle = '#ecc766'; x.fillRect(c1 * S + 1, r1 * S + 1, S - 2, S - 2); }
+    return (this._maps[z.id] = cv.toDataURL());
+  }
   zones() {
     const s = this.save;
     const html = ZONES.map((z, i) => {
       const zs = s.zones[z.id]; const open = !z.unlock || (s.zones[z.unlock] && s.zones[z.unlock].cleared);
       return `<button class="zone ${open ? '' : 'locked'}" ${open ? `data-a="go" data-v="${z.id}"` : 'disabled'}>
-        <h4>${i + 1}. ${open ? z.name : '???'}</h4><p>${open ? z.sub : 'Fais tomber le maître de la zone précédente.'}</p>
-        <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}${open && z.lootMul > 1 ? ' · butin ×' + String(z.lootMul).replace('.', ',') : ''}</p>${open ? `<p class="cold">${z.modText}</p>${z.advice ? `<p>${z.advice}</p>` : ''}` : ''}
+        ${open ? `<img class="zmap" src="${this.zoneMap(z)}" alt="">` : ''}<h4>${i + 1}. ${open ? z.name : '???'}</h4><p>${open ? z.sub : 'Fais tomber le maître de la zone précédente.'}</p>
+        <p>${z.waves} vagues · ${z.paths.length > 1 ? 'deux chemins' : 'un chemin'}${open && z.lootMul > 1 ? ' · butin <span class="n" style="font-size:1.15em">×' + String(z.lootMul).replace('.', ',') + '</span>' : ''}</p>${open ? `<p class="cold">${z.modText}</p>${z.advice ? `<p>${z.advice}</p>` : ''}` : ''}
         <p class="st">${zs ? (zs.cleared ? '★ Nettoyée' : 'Record : vague ' + zs.best) : open ? 'Jamais visitée' : ''}</p></button>`;
     }).join('');
     this.panel('Où tombe la nuit\u00a0?', `<p class="quote">« Choisis. Elles tombent partout, de toute façon. »</p><div class="zones">${html}</div>
       <p>Plus tu restes, plus le sac vaut cher. Si la flamme meurt, le Cirier garde tout.</p>`, {
       go: (id) => { if (this._going) return; if (s.deck.length < DECK_MIN) { this.ui.toast('Ton deck est trop mince : ' + DECK_MIN + ' cartes au moins.'); return; } this._going = true; this.ui.hush(); this.g.fade(1, 350).then(() => { this.g.startRun(id); this.g.fade(0, 700); }); },
-    }, { cam: 'table' });
+    }, { cam: 'table', wide: true });
   }
 
   // ------------------------------------------------------------------ deck

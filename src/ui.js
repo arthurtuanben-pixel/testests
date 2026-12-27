@@ -10,7 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function cardHTML(id, { level = 1, big = false, cls = '' } = {}) {
   const c = CARDS[id];
   if (!c) return '<div class="card"></div>';
-  return `<div class="card t-${c.type} r${c.rare} ${big ? 'big' : ''} ${cls}" data-id="${id}">
+  return `<div class="card t-${c.type} r${c.rare} ${big ? 'big' : ''} ${c.name.length > 13 ? 'long' : ''} ${cls}" data-id="${id}">
     <div class="cost">${c.cost}</div>${level > 1 ? '<div class="lvl">★</div>' : ''}
     <div class="name">${esc(c.name)}</div>
     <div class="art"><img src="${thumb('c:' + id)}" alt="" draggable="false"></div>
@@ -19,6 +19,9 @@ export function cardHTML(id, { level = 1, big = false, cls = '' } = {}) {
     <div class="txt">${esc(c.text)}</div>
   </div>`;
 }
+
+/** Les chiffres passent en police pixel : ceux de la gothique se lisent mal. */
+export const gd = (t) => esc(t).replace(/\d+/g, '<span class="n">$&</span>');
 
 export function cardStats(id, level = 1) {
   const c = CARDS[id]; const m = levelMul(level); const out = [];
@@ -153,12 +156,12 @@ export class UI {
   _layoutHand() {
     const el = this.el.hand; const n = el.children.length; if (!n) return;
     const cw = el.children[0].offsetWidth || 96;
-    const avail = Math.min(innerWidth - (innerWidth < 520 ? 40 : 16), 900);
+    const avail = Math.min(innerWidth - (innerWidth < 520 ? 52 : 16), 900);
     const ov = n > 1 ? Math.max(-10, (n * cw - avail) / (n - 1)) : 0;
     [...el.children].forEach((c, i) => {
       const k = i - (n - 1) / 2;
       c.style.setProperty('--ov', ov + 'px');
-      c.style.setProperty('--rot', (k * (n > 5 ? 2.2 : 3)).toFixed(1) + 'deg');
+      c.style.setProperty('--rot', (k * (innerWidth < 520 ? (n > 5 ? 1 : 2) : n > 5 ? 2.2 : 3)).toFixed(1) + 'deg');
       if (!c.classList.contains('sel')) c.style.setProperty('--dy', Math.abs(k) * Math.abs(k) * 1.6 + 'px'); else c.style.removeProperty('--dy');
       c.style.zIndex = c.classList.contains('sel') ? 30 : 10 + i;
     });
@@ -208,7 +211,7 @@ export class UI {
     if (u.rangeAdd) lines.push('<span class="ok">Portée +' + u.rangeAdd.toString().replace('.', ',') + '</span>');
     if (u.rateMul > 1) lines.push('<span class="ok">Cadence +' + Math.round((u.rateMul - 1) * 100) + ' %</span>');
     if (u.chainAdd) lines.push('<span class="ok">+' + u.chainAdd + ' sauts</span>');
-    if (u.pack) lines.push('<span class="ok">Meute +' + u.pack * 25 + ' %</span>');
+    if (u.pack) lines.push('<span class="ok">Meute +' + u.pack * 35 + ' %</span>');
     if (u.disabled > 0) lines.push('<span class="danger">Hors service</span>');
     this.el.detail.innerHTML = `<h3>${esc(c.name)}${u.lvl > 1 ? ' ★' : ''}</h3><div class="meta">${TYPE_NAMES[c.type]} posé${c.type === 'tourelle' || c.type === 'creature' ? 'e' : ''}</div>
       <p>${esc(c.text)}</p><div class="stats">${[...cardStats(u.id, u.lvl), ...lines].map((s) => `<span>${s}</span>`).join('')}</div>
@@ -253,7 +256,7 @@ export class UI {
   get talking() { return !this.el.dlg.classList.contains('hidden'); }
 
   banner(title, sub = '', cls = '') {
-    const b = this.el.banner; b.className = cls; b.innerHTML = `<h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}`;
+    const b = this.el.banner; b.className = cls; b.innerHTML = `<h2>${gd(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}`;
     void b.offsetWidth; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
     clearTimeout(this._banT); this._banT = setTimeout(() => b.classList.add('hidden'), 2600);
   }

@@ -10,7 +10,8 @@ const { srv, url } = await startServer(0);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const runs = [['clairiere', 'mid', 7], ['marais', 'late', 4], ['marais', 'late', 8], ['col', 'late', 5], ['col', 'late', 9], ['cratere', 'late', 3], ['cratere', 'late', 7], ['cratere', 'late', 11]];
 let bad = 0;
-await Promise.all(runs.map(async ([zone, deck, wave], i) => {
+// trois pages à la fois : le rendu logiciel sature vite la machine
+for (let k = 0; k < runs.length; k += 3) await Promise.all(runs.slice(k, k + 3).map(async ([zone, deck, wave], i) => {
   const page = await browser.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
   const logs = [];
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|GL Driver|Oscillator/.test(m.text())) logs.push(`[${m.type()}] ${m.text()}`); });

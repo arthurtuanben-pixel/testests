@@ -37,13 +37,13 @@ export const ENEMIES = {
     special: 'bond', elite: true,
     text: 'Élite. Bondit par-dessus la première créature qui la bloque.' },
   // ------------------------------------------------------------------ BOSS
-  glas: { name: 'Le Glas', hp: 2100, speed: 0.26, armor: 2, loot: 60, leak: 99, dmg: 30, rate: 0.6, cost: 0, size: 1.1, boss: true, noyaux: 1,
+  glas: { name: 'Le Glas', hp: 2100, speed: 0.26, armor: 2, loot: 60, leak: 1, dmg: 30, rate: 0.6, cost: 0, size: 1.1, boss: true, noyaux: 1,
     special: 'glas', every: 7, radius: 2.6, dur: 2.4, brood: 3,
     text: 'Quand il sonne, tes tourelles se taisent et des Tiques tombent de sa robe.' },
-  enclume: { name: 'Mère Enclume', hp: 3200, speed: 0.22, armor: 8, loot: 110, leak: 99, dmg: 40, rate: 0.6, cost: 0, size: 1.2, boss: true, noyaux: 2,
+  enclume: { name: 'Mère Enclume', hp: 3200, speed: 0.22, armor: 8, loot: 110, leak: 1, dmg: 40, rate: 0.6, cost: 0, size: 1.2, boss: true, noyaux: 2,
     special: 'enclume', plates: 4,
     text: 'Quatre plaques de blindage. Chacune qui tombe libère sa couvée.' },
-  archange: { name: 'L\'Archange', hp: 3300, speed: 0.24, armor: 0, loot: 180, leak: 99, fly: true, cost: 0, size: 1.2, boss: true, noyaux: 3,
+  archange: { name: 'L\'Archange', hp: 3300, speed: 0.24, armor: 0, loot: 180, leak: 1, fly: true, cost: 0, size: 1.2, boss: true, noyaux: 3,
     special: 'archange', every: 8, phase: 6, reduce: 0.85,
     text: 'Son égide s\'allume et s\'éteint. Frappe quand elle tombe. Son regard brise ce que tu poses.' },
 };

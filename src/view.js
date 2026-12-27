@@ -410,6 +410,8 @@ export class View {
       }
       case 'combo': {
         const v = this.enemies.get(ev.e.uid); if (!v) break; const y = this._ey(ev.e);
+        const ct = this._comboT || (this._comboT = {}); const quiet = this.t - (ct[ev.k] || -9) < 0.9; if (!quiet) ct[ev.k] = this.t;
+        if (quiet) { v.flash = 1; if (ev.k === 'huile') this._blaze(ev.e.x, ev.e.z, 0.6); break; }
         this.h.floater(V.set(ev.e.x, y + 0.7, ev.e.z), ev.k === 'huile' ? 'Huile + feu ×2' : ev.k === 'exec' ? 'Exécution ×2' : 'Gelée : éclat ×1,5', ev.k === 'huile' ? 'fire combo' : ev.k === 'exec' ? 'loot rich combo' : 'cold combo');
         if (ev.k === 'huile') { v.flash = 1; this._blaze(ev.e.x, ev.e.z, 1); }
         else if (ev.k === 'exec') { v.flash = 1; P.burst(ev.e.x, y, ev.e.z, 16, 2.8, 0.5, 0.09, 0xfff1b0, 5); this._ring(ev.e.x, ev.e.z, 0.8, 0xffe08a, 0.3); }
@@ -450,7 +452,7 @@ export class View {
       }
       case 'leak': {
         const e = ev.e; const v = this.enemies.get(e.uid);
-        if (v) { this.enemies.delete(e.uid); this._recycle(v.g, e); }
+        if (v && !ev.door) { this.enemies.delete(e.uid); this._recycle(v.g, e); }
         const c = this.board.cabanePos;
         P.burst(c.x, c.y + 0.4, c.z, 26, 2.6, 0.7, 0.09, 0xff3a2a, 4); this._ring(c.x, c.z, 1.3, 0xff3a2a, 0.5);
         this._flash(c.x, 1.2, c.z, 0xff3020, 1.6); this.h.shake(0.8); A.sfx('leak');
@@ -465,6 +467,7 @@ export class View {
       }
       case 'braise': this.h.floater(V.set(ev.e.x, this._ey(ev.e) + 0.9, ev.e.z), '+1 braise', 'braise'); { const c = this.h.candlePos; if (c) P.fly(ev.e.x, this._ey(ev.e), ev.e.z, c.x, c.y, c.z, 0.7, 0.12, 0xff7a1a, null); } break;
       case 'spent': this.h.floater(V.set(ev.u.x, BOARD_Y + 0.5, ev.u.z), 'désarmé', 'dmg'); break;
+      case 'door': this.h.floater(V.set(ev.e.x, BOARD_Y + 2.2, ev.e.z), 'Il cogne à la porte !', 'bad combo'); this.h.shake(0.9); break;
       case 'crush': this.h.floater(V.set(ev.u.x, BOARD_Y + 0.6, ev.u.z), 'Écrasé !', 'bad'); break;
       case 'embrase': this._blaze(ev.u.x, ev.u.z, 1.25); A.sfx('flame'); this.h.floater(V.set(ev.u.x, BOARD_Y + 0.7, ev.u.z), 'Embrasée !', 'fire'); break;
       case 'pool': this._ring(ev.x, ev.z, ev.r, 0xe8d9a8, 0.8); break;
@@ -603,7 +606,7 @@ export class View {
         if (st.stun > 0 && !frozen && n < 4) pp[n++] = 4;
         if (st.poison > 0 && n < 4) pp[n++] = 5;
         if (st.mark > 0 && n < 4) pp[n++] = 6;
-        const boss = !!e.def.boss, bar = f < 0.999 || boss;
+        const boss = !!e.def.boss, bar = f < 0.999 && !boss;
         if (bar || n) {
           const ay = g.position.y + v.h * sc + 0.1; let yb = 0;
           if (bar) yb = this._bar(g.position.x, ay, g.position.z, boss ? 40 : 6 + 2 * Math.round(e.def.size * 5), f, v.hpShown, 0xff3326, boss) - 1; else M.at(g.position.x, ay, g.position.z);

@@ -5,7 +5,7 @@ import { loadModels, makeAllThumbs, thumb } from './models.js';
 import { Sim } from './sim.js';
 import { Board, BOARD_Y } from './board.js';
 import { View } from './view.js';
-import { UI, cardHTML } from './ui.js';
+import { UI, cardHTML, gd } from './ui.js';
 import { CARDS } from './data/cards.js';
 import { ENEMIES } from './data/enemies.js';
 import { ZONES, ZONE_BY_ID, waveSummary, cellX, cellZ } from './data/zones.js';
@@ -188,7 +188,7 @@ class Game {
     c.name = name; c.k = k;
     c.gpos.fromArray(p.pos); c.gtgt.fromArray(p.tgt); c.gfov = p.fov;
     const hs = this.cabin.hotspots && this.cabin.hotspots[name];
-    if (hs && name !== 'table') setLight(5, (p.pos[0] + hs.pos.x) / 2, (p.pos[1] + hs.pos.y) / 2 + 2, (p.pos[2] + hs.pos.z) / 2, 0xffc890, 0.85, 26); else setLight(5, 0, 0, 0, 0x000000, 0, 1);
+    if (hs && name !== 'table') setLight(5, (p.pos[0] + hs.pos.x) / 2, (p.pos[1] + hs.pos.y) / 2 + 2, (p.pos[2] + hs.pos.z) / 2, 0xffc890, 0.85, 26); else if (name === 'large') setLight(5, 8, 11, 12, 0xffc890, 0.5, 46); else setLight(5, 0, 0, 0, 0x000000, 0, 1);
     if (instant) { c.pos.copy(c.gpos); c.tgt.copy(c.gtgt); c.fov = c.gfov; }
   }
   /** Cadre la maquette dans la zone libre de l'écran, quel que soit le format. */
@@ -264,13 +264,21 @@ class Game {
     const sh = this.shakeAmt * this.shakeAmt;
     const cam = this.camera;
     cam.position.copy(c.pos);
+    let follow = 0;
+    if (run && run.sim.phase === 'vague' && !this.portrait && !this.rot && c.name === 'jeu' && run.sel < 0 && !run.selUnit && !this.ui.drag && run.sim.enemies.length) {
+      let zs = 0, n = 0; for (const e of run.sim.enemies) { zs += e.z; n++; }
+      follow = Math.max(-1, Math.min(1, (zs / n) / 4.5)); // −1 : tout au fond, +1 : à la porte
+    }
+    this.camFollow = (this.camFollow || 0) + (follow - (this.camFollow || 0)) * Math.min(1, dt * 1.6);
+    const cf = this.camFollow;
+    cam.position.z += cf * 1.5; cam.position.y -= Math.abs(cf) * 0.9;
     this.camKick = Math.max(0, (this.camKick || 0) - dt * 0.75);
     const ck = this.camKick * this.camKick * (3 - 2 * this.camKick);
     cam.position.y += ck * 1.6; cam.position.z += ck * 2.2;
     cam.position.x += Math.sin(this.t * 0.5) * 0.05 + this.ptr.x * 0.12 + (Math.random() - 0.5) * sh * 0.5;
     cam.position.y += Math.sin(this.t * 0.37) * 0.04 + (Math.random() - 0.5) * sh * 0.5;
     if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
-    cam.lookAt(c.tgt.x + this.ptr.x * 0.25, c.tgt.y - this.ptr.y * 0.15 + ck * 1.2, c.tgt.z - ck * 2.6);
+    cam.lookAt(c.tgt.x + this.ptr.x * 0.25, c.tgt.y - this.ptr.y * 0.15 + ck * 1.2, c.tgt.z - ck * 2.6 + cf * 1.7);
     this.psx.postUniforms.uShake.value = sh;
     if (this.psx.postUniforms.uFlashAmt) this.psx.postUniforms.uFlashAmt.value = Math.max(0, this.psx.postUniforms.uFlashAmt.value - dt * 2.4);
     // le Cirier suit le curseur du regard, ou la maquette
@@ -422,6 +430,7 @@ class Game {
 
   /** Une réplique courte, non bloquante, espacée des précédentes. */
   bark(key, force = false, mood) {
+    if (this.run && this.run.sim.outcome) return false;
     if (!force && (this.t - this.barkT < 9 || this.ui.talking)) return false;
     const line = pickLine(key); if (!line) return false;
     this.barkT = this.t;
@@ -446,15 +455,22 @@ class Game {
       if (!tut || r.tuto.step === 2) acts.push({ id: 'bell', label: sim.nextWave && sim.nextWave.boss ? 'Sonner : BOSS' : 'Sonner la cloche', sub: 'vague ' + (sim.wave + 1), cls: sim.nextWave && sim.nextWave.boss ? 'rouge' : 'or' });
       if (!r.tuto || r.tuto.step >= 9) acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw });
       if (!r.tuto && sim.wavesCleared > 0) acts.push({ id: 'leave', label: 'Partir', sub: Math.round(sim.bag.ferraille * sim.mult()) + ' ferraille', cls: 'petit froid' });
-    } else if (sim.phase === 'vague' && (!r.tuto || r.tuto.step >= 9)) { acts.push({ id: 'attise', label: 'Attiser', sub: sim.stoked ? (sim.stoke > 0 ? 'tes tourelles s\'emballent' : 'déjà fait cette vague') : 'une fois par vague', cls: sim.stoked ? 'petit' : 'rouge', disabled: sim.stoked }); acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw }); }
+    } else if (sim.phase === 'vague' && (!r.tuto || r.tuto.step >= 9)) { acts.push({ id: 'attise', label: 'Attiser', sub: sim.stoked ? (sim.stoke > 0 ? 'tes tourelles s\'emballent' : 'déjà fait cette vague') : '6 s de furie, puis 1,5 s de souffle', cls: sim.stoked ? 'petit' : 'rouge', disabled: sim.stoked }); acts.push({ id: 'draw', label: 'Piocher', sub: sim.drawCost() + ' braise' + (sim.drawCost() > 1 ? 's' : ''), cls: 'petit', disabled: !canDraw }); }
     ui.setActions(ui.el.detail.classList.contains('hidden') ? acts : acts.filter((a) => a.id === 'bell' || a.id === 'attise'));
+    // présage : la prochaine vague rejouée d'avance, sans tes rituels (recalculé quand la maquette change)
+    if (sim.phase === 'prep' || sim.phase === 'choix') {
+      const fk = sim.wave + '|' + sim.units.length + '|' + sim.uid + '|' + sim.relics.size + '|' + sim.flame;
+      if (r.fcKey !== fk && !(r.tuto && r.tuto.step < 9)) { r.fcKey = fk; try { r.fc = sim.forecast(); } catch (e) { r.fc = null; } }
+    }
+    const fc = r.fc; let fcHtml = '';
+    if (fc && sim.phase === 'prep' && !(r.tuto && r.tuto.step < 9)) fcHtml = `<div class="presage ${fc.dead ? 'bad' : fc.lost ? 'mid' : 'ok'}" data-tip="<b>Présage</b>Ce que donnerait la prochaine vague si tu ne touchais plus à rien : ni rituel, ni attise, ni carte de plus.">${this.presage(fc)}</div>`;
     const ct = sim.contract; const cd = ct && CONTRACTS[ct.id];
     const ctHtml = ct ? `<div class="contrat ${ct.done ? 'done' : ''}" data-tip="<b>Contrat : ${cd.name}</b>${cd.text}<br>Tenu, il met 1 noyau dans ton sac.">${ct.done ? '✓' : '◆'} ${cd.name} ${ct.done ? '' : ct.n + '/' + cd.goal}</div>` : '';
-    if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) ui.setWaveBox(waveSummary(sim.nextWave), sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen, ctHtml);
-    else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Machines restantes : ' + left : '…', null, ctHtml); } else ui.setWaveBox(null);
+    if (sim.phase === 'prep' && sim.nextWave && !(r.tuto && r.tuto.step < 2)) { if (r._sumOf !== sim.nextWave) { r._sumOf = sim.nextWave; r._sum = waveSummary(sim.nextWave); } ui.setWaveBox(r._sum, sim.nextWave.boss ? 'Elle arrive…' : 'Vague ' + (sim.wave + 1) + ' : ce qui tombe', this.save.seen, fcHtml + ctHtml); }
+    else if (sim.phase === 'vague') { const left = sim.spawnQueue.length + sim.enemies.length; ui.setWaveBox([], left ? 'Restent : ' + left : '…', null, ctHtml); } else ui.setWaveBox(null);
     ui.setRelics([...sim.relics].map((id) => RELICS[id]), sim.phase === 'prep' || sim.phase === 'vague');
     let boss = null; for (const e of sim.enemies) if (e.def.boss) boss = e;
-    ui.setBoss(boss ? boss.def.name : null, boss ? boss.hp / boss.maxHp : 0, boss && boss.shieldOn);
+    ui.setBoss(boss && !sim.outcome ? boss.def.name : null, boss ? boss.hp / boss.maxHp : 0, boss && boss.shieldOn);
     // bougie et danger
     this.cabin.candle.setLevel(sim.flame / sim.flameMax);
     if (this.cabin.setLoot) this.cabin.setLoot(Math.min(1, 0.15 + r.shownBag / 260));
@@ -471,6 +487,12 @@ class Game {
     if (r.tuto) this.tutoPointer();
     // détail d'unité : garde les valeurs fraîches
     if (r.selUnit) { if (!r.selUnit.alive) this.clearSel(); else if ((this.frames & 15) === 0) ui.detailUnit(r.selUnit, this.refundOf(r.selUnit)); }
+  }
+  presage(fc) {
+    if (fc.dead) return '☠ Présage : la flamme mourra';
+    if (fc.boss && fc.lost) return 'Présage : le maître atteindra la porte (−' + fc.lost + ')';
+    if (!fc.lost) return 'Présage : la porte tiendra';
+    return 'Présage : ' + fc.lost + ' flamme' + (fc.lost > 1 ? 's' : '') + ' soufflée' + (fc.lost > 1 ? 's' : '');
   }
   refundOf(u) { return u.def.sacrifice ? Math.max(Math.floor(u.def.cost / 2), u.def.sacrifice.braise) : Math.floor(u.def.cost / 2); }
 
@@ -655,6 +677,7 @@ class Game {
       }
       case 'remove': if (ev.reason === 'mort') this.bark('unitDead'); break;
       case 'attise': A.sfx('flame'); A.sfx('ritual_cast', { pitch: 1.3 }); this.ui.banner('Attisé !', 'tes tourelles tirent plus vite', 'petit'); break;
+      case 'essouffle': this.ui.toast('Tes tourelles reprennent leur souffle…', 1500); break;
       case 'embrase': this.bark('oilFire', false, 'amuse'); break;
       case 'rituel': if (ev.id === 'recel') this.bark('greed', true, 'avide'); if (ev.id === 'pacte') host.gesture('prendre'); break;
       case 'reward': setTimeout(() => this.rewardModal(), 900); break;
@@ -724,7 +747,9 @@ class Game {
       pret: ['« Je te prête cinq braises. La prochaine vague viendra plus nombreuse. »', 'Emprunter <span class="sub">+5 braises, vague +30 %</span>'],
     };
     const off = sim.offer && OFFERS[sim.offer];
-    this.ui.modal(`<div class="panel"><h2>Vague ${sim.wave} repoussée</h2><p class="quote">« ${pickLine('choiceAsk')} »</p>
+    const fc = r.fc;
+    this.ui.modal(`<div class="panel"><h2>${gd('Vague ' + sim.wave + ' repoussée')}</h2><p class="quote">« ${pickLine('choiceAsk')} »</p>
+      ${off ? `<div class="offer"><p>${off[0]}</p><button class="btn petit" data-a="offer">${off[1]}</button></div>` : ''}
       <div class="choice">
         <div class="side"><h3>Partir maintenant</h3><div class="big">${now} <small>ferraille</small></div>
           <p>${sim.bag.ferraille} dans le sac × ${fr(mult)} de prime${sim.bag.noyaux ? ` · <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}</p>
@@ -733,10 +758,11 @@ class Game {
         <div class="side"><h3>Rester</h3><div class="big">× ${fr(mult + 0.06)} <small>de prime si tu tiens</small></div>
           <p class="info">${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} Tu reçois ${braise} braises et ${sim.meta.drawWave} cartes. Prime de vague : +${prime}.</p>
           <div class="foes" style="display:flex;gap:4px;flex-wrap:wrap">${sum.map((f) => { const d = ENEMIES[f.type]; return `<div class="foe ${d.boss ? 'boss' : ''} ${this.save.seen[f.type] ? '' : 'new'}" data-tip="<b>${d.name}</b>${d.text}"><img src="${thumb('e:' + f.type)}" alt="">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`; }).join('')}</div>
+          ${fc ? `<p class="presage ${fc.dead ? 'bad' : fc.lost ? 'mid' : 'ok'}">${this.presage(fc)} <span style="color:var(--doux)">(si tu ne changes rien)</span></p>` : ''}
           <p class="danger stake">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
           ${wick.length ? `<p class="danger">La nuit use la bougie. Pour rester, donne-lui quelque chose :</p><div class="wick">${wick.map((w) => `<button class="btn rouge petit" data-a="stay" data-v="${w}">${w === 'flamme' ? 'Une flamme<span class="sub">il t\'en restera ' + (sim.flame - 1) + '</span>' : w === 'braises' ? 'Trois braises<span class="sub">tu en recevras ' + Math.max(0, braise - 3) + '</span>' : 'Une carte posée<span class="sub">' + pricey.def.name + '</span>'}</button>`).join('')}</div>` : '<button class="btn rouge" data-a="stay">Rester à table</button>'}</div>
       </div>
-      ${off ? `<div class="offer"><p>${off[0]}</p><button class="btn petit" data-a="offer">${off[1]}</button></div>` : ''}</div>`, {
+      </div>`, {
       leave: () => { this.ui.closeModal(); this.bark('choiceLeave', true, 'calme'); sim.leave(); },
       stay: (v) => { this.ui.closeModal(); this.setCam('jeu', false, 2.4); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(v); },
       offer: () => {
@@ -796,6 +822,7 @@ class Game {
     const title = lost ? 'La flamme est morte' : res.outcome === 'gagne' ? z.name + ' : nettoyée' : 'Tu repars vivant';
     const nextZone = first ? ZONES[ZONES.indexOf(z) + 1] : null;
     this.ui.modal(`<div class="panel"><h2 class="${lost ? 'danger' : ''}">${title}</h2>
+      ${lost && r.sim.lastLeak ? `<p class="danger">La dernière flamme a été soufflée par : ${r.sim.lastLeak}.</p>` : ''}
       <p>${z.name} · ${res.wavesCleared} vague${res.wavesCleared > 1 ? 's' : ''} repoussée${res.wavesCleared > 1 ? 's' : ''} · ${res.kills} machine${res.kills > 1 ? 's' : ''} détruite${res.kills > 1 ? 's' : ''}</p>
       <div class="tally">
         <span>Ferraille ramassée</span><span>${res.raw}</span>

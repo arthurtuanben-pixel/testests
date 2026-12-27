@@ -14,7 +14,7 @@ export const ZONES = [
     decor: { ground: 'herbe', props: ['sapin', 'sapin', 'rocher', 'souche', 'buisson', 'sapin'], border: ['sapin', 'sapin', 'rocher', 'buisson'] },
     palette: { ground: 0x3e6234, ground2: 0x34562e, path: 0xb09060, path2: 0xa38455, edge: 0x3a2a1a, chev: 0x6e5636, drop: 0x4a3a2c, fog: 0x06080a, accent: 0x6aa060, amb: [0.11, 0.12, 0.13] },
     weather: 'brume', mods: {}, modText: 'Brume légère : rien à signaler. Profites-en.',
-    pool: [['tique', 0], ['glaneur', 0], ['bourdon', 2], ['blinde', 4], ['couveuse', 5]],
+    pool: [['tique', 0], ['glaneur', 0], ['bourdon', 2], ['levrier', 3], ['blinde', 4], ['couveuse', 5]],
     intro: 'Une clairière. Des sapins. Trop calme.',
   },
   {

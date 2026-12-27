@@ -57,7 +57,7 @@ export class Sim {
     this.killTimes = [];
     this.relics = new Set(opts.relics || []);
     // contrat de veillée (facultatif) : { id, n, done }
-    this.contract = opts.noContract ? null : { id: opts.contract || CONTRACT_IDS[Math.floor(this.rand() * CONTRACT_IDS.length)], n: 0, done: false };
+    this.contract = opts.noContract ? null : { id: opts.contract || this._pickContract(opts.deck), n: 0, done: false };
     this.cleanStreak = 0; this.waveLeaks = 0;
     this.freeLeak = false;
     this.stoke = 0; this.stoked = false;
@@ -130,6 +130,16 @@ export class Sim {
     if (!silent) this.events.push({ t: 'draw', id });
     return id;
   }
+  /** Tire un contrat que le deck peut tenir (pas de « Bûcher » sans feu, pas de « Meute » sans bêtes). */
+  _pickContract(deck) {
+    const n = (fn) => deck.filter((id) => CARDS[id] && fn(CARDS[id])).length;
+    const pool = ['donateur', 'porte', 'econome', 'carnassier'];
+    if (n((c) => c.tags.includes('feu')) >= 2) pool.push('bucher', 'bucher');
+    if (n((c) => c.tags.includes('givre')) >= 2) pool.push('givreur', 'givreur');
+    if (n((c) => c.type === 'piege') >= 3) pool.push('bourreau', 'bourreau');
+    if (n((c) => c.type === 'creature' && c.tags.includes('bete')) >= 3) pool.push('meute', 'meute');
+    return pool[Math.floor(this.rand() * pool.length)];
+  }
   /** Avance le contrat de veillée ; tenu, il met un noyau dans le sac. */
   _contract(id, n = 1, set = false) {
     const c = this.contract;
@@ -138,7 +148,7 @@ export class Sim {
     const goal = CONTRACTS[id].goal;
     if (c.n >= goal) { c.n = goal; c.done = true; this.bag.noyaux += 1; this.events.push({ t: 'contract', id }); }
   }
-  /** Attiser : une fois par vague, toutes les tourelles tirent 50 % plus vite pendant 6 s. */
+  /** Attiser : une fois par vague, toutes les tourelles tirent 50 % plus vite pendant 6 s, puis s'essoufflent 1,5 s. */
   attise() {
     if (this.phase !== 'vague' || this.stoked) return false;
     this.stoked = true; this.stoke = this.relics.has('soufflet') ? 10 : 6;
@@ -413,7 +423,7 @@ export class Sim {
       if (u.def.special === 'aimant' && dist2(e, u.x, u.z) <= u.def.radius ** 2) mul = Math.max(mul, u.def.lootMul);
     }
     if (src.unit && src.unit.def.killLoot) bonus += src.unit.def.killLoot;
-    loot = Math.ceil(loot * mul * (this.zone.lootMul || 1)) + bonus;
+    loot = Math.ceil(loot * mul * this.zoneMul()) + bonus;
     this.bag.ferraille += loot;
     let noyaux = e.def.noyaux || 0;
     if (e.def.elite) noyaux += 1;
@@ -450,7 +460,11 @@ export class Sim {
     if (this.phase !== 'vague') { this.time += dt; for (const u of this.units) u.fire = Math.max(0, u.fire - dt * 4); return; }
     this.time += dt; this.waveTime += dt;
     if (this.minuit > 0) this.minuit -= dt;
-    if (this.stoke > 0) this.stoke -= dt;
+    if (this.stoke > 0) {
+      this.stoke -= dt;
+      // après l'emballement, les tourelles reprennent leur souffle
+      if (this.stoke <= 0) { for (const u of this.units) if (u.kind === 'tourelle' && u.def.rate) u.disabled = Math.max(u.disabled, 1.5); this.events.push({ t: 'essouffle' }); }
+    }
     // largages
     while (this.spawnQueue.length && this.spawnQueue[0].t <= this.waveTime) { const s = this.spawnQueue.shift(); this.spawn(s.type, s.path); }
     this._updEnemies(dt);
@@ -542,10 +556,19 @@ export class Sim {
       }
       if (!e.alive) continue;
       if (e.d >= p.len - 0.3) {
+        if (def.boss) {
+          // dernier carré : il cogne à la porte, tes tourelles peuvent encore le finir
+          e.d = p.len - 0.3; this._place_e(e);
+          if (!e.atDoor) { e.atDoor = true; e.doorT = 0.6; this.waveLeaks++; this.events.push({ t: 'door', e }); }
+          e.doorT -= dt;
+          if (e.doorT <= 0) { e.doorT = 1.5; e.fire = 1; this.lastLeak = def.name; this.events.push({ t: 'leak', e, door: true }); this.loseFlame(1, 'fuite'); if (this.phase === 'perdu') return; }
+          continue;
+        }
         e.alive = false;
         this.stats.leaks++; this.waveLeaks++;
+        this.lastLeak = def.name;
         this.events.push({ t: 'leak', e });
-        if (this.freeLeak && !def.boss) { this.freeLeak = false; this.events.push({ t: 'relic', id: 'cire' }); } else this.loseFlame(def.leak, 'fuite');
+        if (this.freeLeak) { this.freeLeak = false; this.events.push({ t: 'relic', id: 'cire' }); } else this.loseFlame(def.leak, 'fuite');
         if (this.phase === 'perdu') return;
         continue;
       }
@@ -716,7 +739,7 @@ export class Sim {
         u.cd -= dt;
         if (u.cd > 0) continue;
         const src = { kind: 'melee', card: def.id, unit: u, mul: u.mul };
-        let dmg = def.dmg * u.mul * (1 + 0.25 * (u.pack || 0));
+        let dmg = def.dmg * u.mul * (1 + 0.35 * (u.pack || 0));
         if (def.rage && u.hp < u.maxHp * 0.5) dmg *= def.rage;
         if (def.fly) {
           const e = this.pickTarget(u.x, u.z, def.range, 0, true, def.prio);
@@ -775,14 +798,17 @@ export class Sim {
 
   // ------------------------------------------------------------------ fin de vague, choix, extraction
   mult() { return 1 + 0.06 * this.wavesCleared + this.lootBonus; }
-  wavePrime() { return Math.round(40 * (this.zone.lootMul || 1)); }
+  /** Le butin d'une zone riche se mérite : son multiplicateur monte sur les cinq premières vagues. */
+  zoneMul() { const m = this.zone.lootMul || 1; return 1 + (m - 1) * Math.min(1, this.wave / 5); }
+  wavePrime() { return Math.round(40 * this.zoneMul()); }
   _waveCleared() {
     this.wavesCleared++;
     this.projs.length = 0;
     for (const u of this.units) {
       u.disabled = 0; u.boost = 0;
       // entre deux vagues, tout se réarme et se recoud
-      if (u.kind === 'piege') { u.uses = u.usesMax; u.spent = false; u.trapCd = 0; }
+      // un piège qui a tenu une vague s'aiguise : +1 usage (ceux qui ne s'usent pas n'en ont pas besoin)
+      if (u.kind === 'piege') { if (u.usesMax < 900 && u.usesMax > 1) u.usesMax += 1; u.uses = u.usesMax; u.spent = false; u.trapCd = 0; }
       if (u.kind === 'creature') u.hp = u.maxHp;
     }
     if (this.waveLeaks === 0) this.cleanStreak++; else this.cleanStreak = 0;
@@ -917,7 +943,21 @@ export class Sim {
     this.result = res;
     this.events.push({ t: 'end', outcome, res });
   }
-  /** estimation de la menace de la prochaine vague par rapport à la défense (pour l'aperçu) */
+  /**
+   * Présage : rejoue la prochaine vague sur une copie de la maquette, sans rituel ni attise.
+   * Renvoie { lost: flammes perdues, dead: la flamme meurt, boss: le maître atteint la porte }.
+   */
+  forecast() {
+    if (!this.nextWave || (this.phase !== 'prep' && this.phase !== 'choix')) return null;
+    const f = new Sim({ ...this.opts, deck: [], seed: 99991 + this.wave * 7 + this.units.length, noContract: true, noOffers: true, noRewards: true, waveOverride: null, relics: [...this.relics] });
+    f.wave = this.wave; f.wavesCleared = this.wavesCleared; f.flameMax = this.flameMax; f.flame = this.flame; f.braise = 0; f.levels = this.levels;
+    for (const u of this.units) { const c = f._place(u.def, u.c, u.r); c.hp = u.hp; c.uses = u.kind === 'piege' ? u.usesMax : u.uses; }
+    f.nextWave = this.nextWave; f.events.length = 0;
+    f.startWave();
+    let door = false; let guard = 0;
+    while (f.phase === 'vague' && guard++ < 6000) { f.update(0.06); for (const ev of f.events) if (ev.t === 'door') door = true; f.events.length = 0; }
+    return { lost: this.flame - f.flame, dead: f.phase === 'perdu' || f.flame <= 0, boss: door, timeout: guard >= 6000 };
+  }
   takeEvents() { const e = this.events; this.events = []; return e; }
 }
 
