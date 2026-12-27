@@ -7,7 +7,7 @@ export const UPGRADES = [
   { id: 'manches', name: 'Manches longues', text: '+1 carte dans la main de départ.', cost: [200, 480], noyaux: [0, 1] },
   { id: 'doigts', name: 'Doigts agiles', text: '+1 carte piochée à chaque vague.', cost: [850], noyaux: [2] },
   { id: 'sac', name: 'Double fond', text: 'Si la flamme meurt, tu gardes 25 % de la ferraille (puis 50 %).', cost: [240, 620], noyaux: [0, 1] },
-  { id: 'balance', name: 'Balance truquée', text: '+10 % de ferraille sur tout ce que tu rapportes.', cost: [280, 600, 1000], noyaux: [0, 1, 2] },
+  { id: 'balance', name: 'Balance truquée', text: 'Prime de veillée +0,1 : tout ce que tu rapportes vaut plus.', cost: [280, 600, 1000], noyaux: [0, 1, 2] },
   { id: 'presentoir', name: 'Présentoir', text: 'Ton deck peut contenir 2 cartes de plus.', cost: [220, 560], noyaux: [0, 1] },
 ];
 export const UP_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -68,6 +68,20 @@ export const SECRETS = [
   },
 ];
 export const SECRET_BY_ID = Object.fromEntries(SECRETS.map((s) => [s.id, s]));
+
+// Ce que le Cirier laisse échapper, une phrase à chaque retour dans la cabane (dans l'ordre).
+export const STORY = [
+  'Tu te demandes pourquoi la maquette. Parce qu\'une vallée, on ne peut pas la tenir dans ses mains.',
+  'Avant toi, il y en a eu d\'autres. Ils s\'asseyaient là. Ils avaient de bonnes mains, eux aussi.',
+  'Les machines ne sont pas méchantes. Elles cherchent quelque chose qu\'on leur a pris.',
+  'Tu as remarqué la trappe. Ne dis pas non, je t\'ai vu regarder.',
+  'La radio ? Elle marche. Je n\'aime pas ce qu\'elle dit, c\'est différent.',
+  'Je coule mes bougies moi-même. Chacune dure exactement une personne.',
+  'L\'horloge s\'est arrêtée à la minute de la première chute. J\'y étais. Très près.',
+  'Tu ne m\'as jamais demandé ce qu\'il y a sous la cire. C\'est poli. Ou prudent.',
+  'Là-haut, ils ont un mot pour moi. Ça veut dire « le premier ». Ou « le voleur ». Leur langue est avare.',
+  'Quand tout sera tombé, il faudra bien que quelqu\'un garde la table. Je me fais vieux. La cire aussi.',
+];
 
 export const ENDING = [
   'Le Cratère se tait. Pour la première fois, rien ne tombe.',
@@ -131,6 +145,7 @@ export const LINES = {
     block: 'Le Chien se pose sur le chemin : il bloque.',
     match: 'Elles grouillent. L\'Allumette : lance-la sur le tas.',
     matchOk: 'Voilà. Ça sent déjà meilleur.',
+    radio: '…Ce n\'est rien. La radio. Elle fait ça, la nuit.',
     goat: 'Une Chèvre noire. Pose-la sur le chemin.',
     knife: 'Maintenant touche-la… et sacrifie-la. Il faut savoir donner.',
     knifeOk: 'Tu vois. Rien ne se perd. Tout fond.',

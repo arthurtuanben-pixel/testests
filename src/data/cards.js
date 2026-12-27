@@ -122,7 +122,7 @@ export const CARDS = {
     text: 'Une tourelle tire deux fois plus vite pendant 10 s.' },
   recel: { name: 'Recel', type: 'rituel', cost: 1, rare: 2, tags: ['butin'],
     target: 'aucune',
-    text: 'Butin de la veillée +25 %. Mais une machine d\'élite rejoint la prochaine vague.' },
+    text: 'Prime de veillée +0,25. Mais une machine d\'élite rejoint la prochaine vague.' },
   maree: { name: 'Marée d\'huile', type: 'rituel', cost: 2, rare: 1, tags: ['huile'],
     target: 'aucune',
     text: 'Toutes les machines présentes sont huilées pendant 8 s.' },

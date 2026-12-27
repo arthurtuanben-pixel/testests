@@ -501,10 +501,21 @@ class Game {
     for (const v of sim.validCells(id)) { const dx = cellX(v.c) - cell.x, dz = cellZ(v.r) - cell.z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = v; } }
     return best;
   }
-  playSel(cell) {
+  /** Petit vol de la carte, de la main jusqu'à la case visée (ou vers la bougie pour un rituel sans cible). */
+  flyCard(i, cell) {
+    const el = this.ui.el.hand.children[i]; if (!el) return;
+    const b = el.getBoundingClientRect();
+    const to = cell ? this.project(new THREE.Vector3(cellX(cell.c), BOARD_Y + 0.3, cellZ(cell.r))) : this.project(this.cabin.candle.position.clone());
+    const g = el.cloneNode(true); g.className = el.className.replace('sel', '').replace('drag', '') + ' fly'; g.style.cssText = `position:fixed;left:${b.left}px;top:${b.top}px;margin:0;z-index:58;pointer-events:none;transform-origin:50% 50%;transition:transform .22s cubic-bezier(.3,.1,.3,1),opacity .22s ease-in;`;
+    document.body.appendChild(g);
+    requestAnimationFrame(() => { g.style.transform = `translate(${to.x - b.left - b.width / 2}px, ${to.y - b.top - b.height / 2}px) scale(.22) rotate(${(Math.random() - 0.5) * 40}deg)`; g.style.opacity = '0.2'; });
+    setTimeout(() => g.remove(), 260);
+  }
+  playSel(cell, noFly = false) {
     const r = this.run, sim = r.sim; const i = r.sel; const id = sim.hand[i];
     const why = sim.whyNot(id, cell);
     if (why) { this.ui.toast(why); this.audio.sfx('card_invalid'); return false; }
+    if (!noFly) this.flyCard(i, cell);
     sim.playCard(i, cell);
     this.audio.sfx('card_place');
     const def = CARDS[id];
@@ -543,8 +554,8 @@ class Game {
     r.sel = i;
     const cell = this.cellAt(x, y);
     const handTop = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch')) || 134) - 30;
-    if (def.type === 'rituel' && def.target === 'aucune') { if (y < handTop) this.playSel(null); else this.selectCard(i, true); return; }
-    if (cell && y < handTop + 20) { if (!this.playSel(this.snapCell(id, cell))) this.selectCard(i, true); } else this.selectCard(i, true);
+    if (def.type === 'rituel' && def.target === 'aucune') { if (y < handTop) this.playSel(null, true); else this.selectCard(i, true); return; }
+    if (cell && y < handTop + 20) { if (!this.playSel(this.snapCell(id, cell), true)) this.selectCard(i, true); } else this.selectCard(i, true);
   }
   selectUnit(u) {
     const r = this.run; this.selectCard(-1);
@@ -792,7 +803,7 @@ class Game {
         await this.fade(1, 400);
         this.endRunScene(); this.psx.postUniforms.uDesat.value = 0; this.cabin.candle.setLit(true, true); this.cabin.candle.setLevel(1);
         this.ui.hide('hud');
-        this.hub.open(first && z.final ? 'ending' : null);
+        this.hub.open(first && z.final ? 'ending' : 'retour');
         this.fade(0, 600);
       },
     });
@@ -828,8 +839,14 @@ class Game {
     r.tuto.step = 4;
     if (!await until(() => sim.phase === 'prep' || sim.outcome)) return;
     if (sim.outcome) return;
+    // un grésillement dans le fond de la cabane : le premier fil d'un secret
+    await wait(700);
+    if (this.run !== r || sim.phase !== 'prep') return;
+    this.audio.sfx('radio_static', { vol: 0.5 }); this.cabin.setSecret('radio', 1);
+    await this.ui.say(T.radio, { hold: 2600, bark: true });
+    if (this.run !== r) return;
     // préparation de la vague 2 : le sacrifice
-    if (sim.hand.includes('chevre')) {
+    if (sim.hand.includes('chevre') && sim.phase === 'prep') {
       r.tuto.step = 5;
       say(T.goat);
       if (!await until(() => sim.units.some((u) => u.id === 'chevre') || sim.phase !== 'prep')) return;

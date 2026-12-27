@@ -1,7 +1,7 @@
 // La cabane entre deux veillées : choix de zone, deck, marché du Cirier, établi, secrets, réglages.
 import { CARDS, CARD_IDS, SHOP_PRICE, UPGRADE_PRICE, RARE_NAMES } from './data/cards.js';
 import { ZONES } from './data/zones.js';
-import { UPGRADES, SECRETS, SECRET_BY_ID, ENDING, deckSize, DECK_MIN, MAX_COPIES, pickLine } from './data/meta.js';
+import { UPGRADES, SECRETS, SECRET_BY_ID, ENDING, STORY, deckSize, DECK_MIN, MAX_COPIES, pickLine } from './data/meta.js';
 import { cardHTML } from './ui.js';
 import { resetSave } from './save.js';
 import { ENEMIES, ENEMY_IDS } from './data/enemies.js';
@@ -51,6 +51,10 @@ export class Hub {
       // première fois dans la cabane : le Cirier explique quoi faire de la ferraille
       s.seen._hub = 1; g.persist(); this._greeted = true;
       setTimeout(() => { if (g.state === 'hub') this.ui.say(['Te revoilà. Avec de la ferraille, j\'espère.', 'Le marché : des cartes. L\'établi : une cabane plus solide. Dépense. Puis rassieds-toi.'], { hold: 3800 }); }, 900);
+    } else if (special === 'retour' && (s.seen._story || 0) < STORY.length && !s.ending) {
+      // au retour d'une veillée : une confidence, toujours la suivante
+      const line = STORY[s.seen._story || 0]; s.seen._story = (s.seen._story || 0) + 1; g.persist(); this._greeted = true;
+      setTimeout(() => { if (g.state === 'hub') { g.cabin.host.setMood('grave'); this.ui.say(line, { hold: Math.max(4200, line.length * 70) }); } }, 900);
     } else if (!this._greeted || Math.random() < 0.4) { this._greeted = true; setTimeout(() => { if (g.state === 'hub') g.bark('hub', true); }, 700); }
   }
   back() { this.ui.hush(); this.open(); }
@@ -137,15 +141,15 @@ export class Hub {
   carnet() {
     const s = this.save; const st = s.stats;
     const seen = ENEMY_IDS.filter((id) => s.seen[id]).length;
-    const foes = ENEMY_IDS.map((id) => {
-      const d = ENEMIES[id]; const ok = !!s.seen[id];
+    const foes = ENEMY_IDS.filter((id) => s.seen[id]).map((id) => {
+      const d = ENEMIES[id]; const ok = true;
       return `<div class="secret"><div style="display:flex;gap:10px;align-items:center"><div class="foe ${d.boss ? 'boss' : ''}" style="flex:none;${ok ? '' : 'filter:brightness(0)'}"><img src="${thumb('e:' + id)}" alt=""></div><div><h4 class="${d.boss ? 'danger' : ok ? 'cold' : ''}">${ok ? d.name : '? ? ?'}</h4><p>${ok ? d.text : 'Pas encore croisée.'}</p></div></div>
         <div style="text-align:right;font-family:var(--txt);font-size:17px;color:var(--doux)">${ok ? `vie ${d.hp}${d.armor ? ' · armure ' + d.armor : ''}<br>${d.fly ? 'vole · ' : ''}butin ${d.loot}` : ''}</div></div>`;
     }).join('');
     const owned = CARD_IDS.filter((id) => s.collection[id]).length;
     this.panel('Le carnet', `<p class="quote">« Note tout. Moi, je ne retiens que les prénoms. »</p>
       <div class="tally" style="font-size:22px"><span>Veillées</span><span>${st.runs}</span><span>Retours vivants</span><span>${st.extracted}</span><span>Flammes mortes</span><span>${st.lost}</span><span>Machines détruites</span><span>${st.kills}</span><span>Meilleur sac</span><span>${st.bestHaul}</span><span>Cartes connues</span><span>${owned} / ${CARD_IDS.length}</span></div>
-      <h3>Machines croisées : ${seen} / ${ENEMY_IDS.length}</h3>${foes}`, {}, { cam: 'etagere' });
+      <h3>Machines croisées : ${seen} / ${ENEMY_IDS.length}</h3>${foes}${seen < ENEMY_IDS.length ? `<p>${ENEMY_IDS.length - seen} machine${ENEMY_IDS.length - seen > 1 ? 's' : ''} encore inconnue${ENEMY_IDS.length - seen > 1 ? 's' : ''}. Elles tombent plus loin, plus tard.</p>` : '<p class="gold">Tu les as toutes vues tomber.</p>'}`, {}, { cam: 'etagere' });
   }
 
   // ------------------------------------------------------------------ secrets

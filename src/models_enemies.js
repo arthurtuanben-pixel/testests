@@ -174,12 +174,12 @@ const ENEMIES = {
   // Carapace : cloporte blindé, plaques claires chevauchées
   blinde: () => enemy(0.3, 0.42, (r, mat) => {
     const b = geo();
-    const arch = (rt, rb, len, o) => b.add(new THREE.CylinderGeometry(rt, rb, len, 6, 1, false, PI / 2, PI), { rx: PI / 2, y: 0.04, sx: 1.7, sz: 0.95, ...o });
+    const arch = (rt, rb, len, o, open = false) => b.add(new THREE.CylinderGeometry(rt, rb, len, 6, 1, open, PI / 2, PI), { rx: PI / 2, y: 0.04, sx: 1.7, sz: 0.95, ...o });
     b.box(0.62, 0.07, 0.6, { y: 0.075, color: K });                                      // jupe sombre : le bord des plaques
     [0.15, 0.2, 0.225, 0.21, 0.16].forEach((rr, i) => {
       const z = 0.24 - i * 0.12;
       arch(rr * 0.84, rr, 0.165, { z, ...armor(i % 2 ? { color: 0xdcdad0 } : {}) });      // plaques blanc cassé
-      arch(rr * 1.05, rr * 1.05, 0.024, { z: z - 0.086, color: K });                      // liseré sombre au bord de chaque plaque
+      arch(rr * 1.05, rr * 1.05, 0.024, { z: z - 0.086, color: K }, true);                      // liseré sombre au bord de chaque plaque
       if (i % 4) b.box(0.09, 0.03, 0.11, { y: 0.035 + rr * 0.93, z, color: K });           // arête rivetée
     });
     b.box(0.22, 0.09, 0.1, { y: 0.075, z: 0.36, color: K });
@@ -431,7 +431,7 @@ const ENEMIES = {
     const b = geo();
     spike(b, [0, 0.2, -0.48], [0, 0.38, -0.04], 0.015, 0.075, 5, { color: AS, color2: K, sx: 0.8 });   // abdomen
     for (let i = 0; i < 3; i++) b.box(0.11 - i * 0.025, 0.02, 0.09, { y: 0.41 - i * 0.05, z: -0.12 - i * 0.11, rx: -0.4, color: AC });
-    spike(b, [0, 0.36, -0.06], [0, 0.74, 0.1], 0.06, 0.042, 5, { color: A, color2: AS });              // thorax dressé
+    spike(b, [0, 0.36, -0.06], [0, 0.74, 0.1], 0.075, 0.052, 5, { color: AC, color2: AS });            // thorax dressé
     b.cone(0.09, 0.12, 3, { y: 0.8, z: 0.13, rx: PI, sz: 0.6, color: AS, color2: AC });                // tête en triangle
     for (const sx of [-1, 1]) {
       eye(b, sx * 0.07, 0.845, 0.15, 0.032);
@@ -446,7 +446,7 @@ const ENEMIES = {
       spike(a, [sx * 0.14, 0.1, 0.06], [sx * 0.2, 0.18, -0.08], 0.035, 0.004, 3, { color: RW, glow: 0.6 });
       return mesh(a, mat, body, sx * 0.06, 0.7, 0.1);
     });
-    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.05, 0.36, sz * 0.06 - 0.1], [sx * 0.22, 0.5, sz * 0.2 - 0.1], [sx * 0.28, 0, sz * 0.26 - 0.1]], 0.028, { color: AS, color2: A }));
+    const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.05, 0.36, sz * 0.06 - 0.1], [sx * 0.22, 0.5, sz * 0.2 - 0.1], [sx * 0.28, 0, sz * 0.26 - 0.1]], 0.038, { color: AS, color2: A }));
     return (w, t, f) => {
       const p = w * 12;
       legs.forEach((l, i) => step(l, p + i * PI, 0.05, 0.05));
@@ -468,7 +468,7 @@ const ENEMIES = {
     mesh(b, mat, top);
     // profil de la cloche [y, rayon] sous le pivot
     const P = [[-0.02, 0.14], [-0.13, 0.24], [-0.35, 0.44], [-0.82, 0.52], [-1.08, 0.64], [-1.24, 0.8], [-1.29, 0.77]];
-    const C = [0x2e2218, 0x3a2a18, 0x4a341a, 0x5c401c, 0x76541f, 0xa67c2c, 0x5a421e];   // bronze franc, presque auto-éclairé : si haut, il serait délavé par la lampe
+    const C = [0x3a1e08, 0x4a2608, 0x5e3008, 0x733c0a, 0x8f4e0c, 0xc47a14, 0x6e3c0a];   // bronze cuivré très saturé, presque auto-éclairé : il reste chaud sous la teinte froide et la lampe
     const rAt = (y) => { for (let i = 0; i < P.length - 1; i++) if (y >= P[i + 1][0]) { const k = (y - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * k; } return 0.77; };
     const c = geo();
     for (let i = 0; i < P.length - 1; i++) c.add(new THREE.CylinderGeometry(P[i][1], P[i + 1][1], P[i][0] - P[i + 1][0], 8, 1, true), { y: (P[i][0] + P[i + 1][0]) / 2, ry: PI / 8, color: C[i], color2: C[i + 1], glow: 0.85, jitter: 0.12 });
@@ -480,7 +480,7 @@ const ENEMIES = {
     const F = [[0.08, -1.28], [-0.07, -1.08], [0.07, -0.92], [-0.05, -0.66], [0.06, -0.48], [0, -0.33]];
     const fp = ([x, y]) => [x, y, rAt(y) * 0.924 + 0.014];
     for (let i = 0; i < F.length - 1; i++) seg(c, fp(F[i]), fp(F[i + 1]), 0.075 - i * 0.009, { color: E, glow: 1, jitter: 0 }, 0.02);
-    for (let i = 0; i < F.length - 2; i++) { const p = fp(F[i]), q = fp(F[i + 1]); seg(c, [-p[0], p[1], -p[2]], [-q[0], q[1], -q[2]], 0.07 - i * 0.009, { color: E, glow: 1, jitter: 0 }, 0.02); }   // la fissure court aussi dans le dos
+    for (let i = 0; i < 3; i++) { const p = fp(F[i]), q = fp(F[i + 1]); spike(c, [-p[0], p[1], -p[2] - 0.01], [-q[0], q[1], -q[2] - 0.01], 0.06 - i * 0.008, 0, 3, { color: E, glow: 1, jitter: 0 }); }   // la fissure court aussi dans le dos (3 éclats)
     c.add(new THREE.CylinderGeometry(0.815, 0.8, 0.05, 8, 1, true), { y: -1.25, ry: PI / 8, color: E, color2: PAL.lave, glow: 1, jitter: 0 });   // lèvre rougeoyante
     c.box(0.2, 0.2, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.024, rz: PI / 4, color: E, glow: 1, jitter: 0 });
     c.box(0.05, 0.14, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.036, color: 0x1a0806, jitter: 0 });
@@ -545,7 +545,6 @@ const ENEMIES = {
       const p = geo(), c2 = sz > 0 ? 0xaeb4c2 : 0x969cac;
       p.box(0.48, 0.07, 0.72, { x: sx * 0.26, y: -0.025, rz: -sx * 0.12, ...armor({ color2: c2 }) });
       p.box(0.07, 0.58, 0.72, { x: sx * 0.5, y: -0.33, rz: sx * 0.1, ...armor({ color2: c2 }) });
-      p.box(0.5, 0.03, 0.05, { x: sx * 0.26, y: 0.0, z: -sz * 0.355, rz: -sx * 0.12, color: K });   // joint sombre entre plaques
       p.box(0.09, 0.06, 0.74, { x: sx * 0.535, y: -0.62, color: K });
       const m = mesh(p, mat, body, sx * 0.07, 1.46, sz * 0.38 - 0.1);
       m.userData.side = sx; plates.push(m);

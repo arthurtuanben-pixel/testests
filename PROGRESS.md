@@ -1,24 +1,31 @@
 # PROGRESS — Cire & Ferraille
 
-Mis à jour : 27/12 00:10 (Berlin). Une autre session peut reprendre ici (lis aussi DECISIONS.md).
+Mis à jour : 27/12 01:35 (Berlin). Une autre session peut reprendre ici (lis aussi DECISIONS.md).
 
 ## Fait
 - **Jeu complet et jouable** de l'écran-titre à la fin : intro, tutoriel intégré (pose, piège, cloche, allumette en pleine vague, sacrifice), 4 zones, 3 boss, extraction, cabane (deck, marché, établi, secrets, réglages), sauvegarde locale, fin.
-- **Contenu** : 43 cartes (15 tourelles, 8 pièges, 7 créatures, 13 rituels dont 3 secrètes), 13 machines + 3 boss, 4 zones avec météo qui change les règles, 8 améliorations de cabane, 5 secrets + fin.
+- **Contenu** : 43 cartes (15 tourelles, 8 pièges, 7 créatures, 13 rituels dont 3 secrètes), 13 machines + 3 boss, 4 zones avec météo qui change les règles, 14 breloques, 8 contrats, 3 offres du Cirier, 8 améliorations de cabane, 5 secrets + fin, carnet.
 - **Rendu PSX** (`src/psx.js`) : basse résolution, vertex snapping, textures affines, éclairage par sommet, brouillard, tramage 15 bits, CRT réglable. Écran-titre : fond du labo « Fonds d'accueil » fondu sur la cabane 3D.
 - **Tout procédural** : modèles (`models_cards.js`, `models_enemies.js`, `cabin.js`), textures, sons et musique (`audio.js`).
 - **Simulation pure** (`src/sim.js`) + bot (`src/bot.js`) : équilibrage par parties entières (`npm run bot`).
-- **Tests** : `npm test` = 13 tests de simulation + fumée Playwright (PC, portrait, paysage). `node tests/audio.spec.mjs` pour l'audio.
+- **Tests** : `npm test` = 24 tests de simulation + fumée Playwright (PC avec glisser-déposer, portrait, paysage). `node tests/audio.spec.mjs` pour l'audio.
 - **Cycles** : 1 (premières captures : cartes, HUD mobile, lisibilité), 2 (équilibrage au bot, économie), 3 (critique sévère n°1 : fun 5, lisibilité 5, beauté 7, performance 7).
 
-## En cours (cycle 4 : réponse à la critique n°1)
-- Fun : vrai dilemme partir/rester (la mèche fond quand on reste, prime de vague, cartes trouvées montrées dans le sac, offres du Cirier), carnage = braise, tutoriel plus actif.
-- Lisibilité (sous-agent) : ennemis plus grands, barres de vie, pictogrammes d'état, chemins contrastés, effets de combat, chute de capsule.
-- Bugs corrigés : glisser-déposer, menu pause, abandon sans confirmation.
+## Cycles faits
+- 1 : premières captures (cartes, HUD mobile, lisibilité). 2 : équilibrage au bot, économie.
+- 3 : critique sévère n°1 → fun 5, lisibilité 5, beauté 7, performance 7.
+- 4 : dilemme partir/rester, offres du Cirier, tutoriel actif, glisser-déposer réparé.
+- 5 : lisibilité du combat (barres, pictogrammes, chemins), breloques, pièges réarmés, QA de la cabane.
+- 6 : critique sévère n°2 → fun 6, lisibilité 6, beauté 7,5, performance 8.
+- 7 : économie aplatie, la nuit prend flamme/braises/carte, bouton Partir, barre de boss, cadrage téléphone, three.js minifié.
+- 8 : contrats de veillée, le Cirier visible pendant les choix, confidences au retour, carte qui vole vers la case.
+
+## En cours (cycle 9)
+- Sous-agent : identité visuelle des machines (code couleur par rôle, ombres de contact).
+- Ensuite : critique sévère n°3, puis corrections.
 
 ## À faire ensuite
-- Revoir les captures après ces changements, relancer une critique sévère (cycle 6).
-- Idées en réserve : bestiaire dans la cabane, contrats de veillée, mode sans fin après la fin, plus de répliques.
+- Idées en réserve : nuit sans fin après la fin, plus de breloques et d'offres, rotation du plateau en paysage téléphone.
 - Dès 07:15 : corrections seulement, puis résumé de la nuit dans le README.
 
 ## Repères

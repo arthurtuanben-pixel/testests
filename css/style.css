@@ -247,7 +247,7 @@ img { image-rendering: pixelated; }
 .grid .card.locked { filter: brightness(.25) saturate(0); }
 .deckbar { position: sticky; top: -14px; z-index: 3; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #120d0a; padding: 6px 0; border-bottom: 2px solid var(--bord); }
 .zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
-.zone { pointer-events: auto; cursor: pointer; text-align: left; border: 2px solid var(--bord); border-radius: 6px; padding: 8px 10px 10px; background: linear-gradient(#241812, #15100c); color: var(--cire); font-family: var(--pix); min-height: 120px; }
+.zone { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; pointer-events: auto; cursor: pointer; text-align: left; border: 2px solid var(--bord); border-radius: 6px; padding: 8px 10px 10px; background: linear-gradient(#241812, #15100c); color: var(--cire); font-family: var(--pix); min-height: 120px; }
 .zone:hover { border-color: var(--or); } .zone.locked { filter: grayscale(1) brightness(.5); cursor: default; }
 .zone h4 { margin: 0; font-size: 28px; font-weight: normal; color: var(--or); line-height: 1; } .zone p { font-size: 17px; margin: 3px 0; }
 .zone .st { font-size: 20px; color: var(--flamme); }

@@ -16,7 +16,7 @@ await page.goto(`${url}/index.html?run=hub&rich=1`);
 await page.waitForSelector('.hub .menu', { timeout: 30000 });
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${out}/0-cabane.png` });
-for (const a of ['zones', 'deck', 'shop', 'etabli', 'secrets', 'options']) {
+for (const a of ['zones', 'deck', 'shop', 'etabli', 'secrets', 'carnet', 'options']) {
   await page.click(`.hub [data-a="${a}"]`); await page.waitForTimeout(2200);
   await page.screenshot({ path: `${out}/${a}.png` });
   if (a === 'secrets') { await page.click('[data-a="open"][data-v="trappe"]'); await page.waitForTimeout(3200); await page.screenshot({ path: `${out}/secret-trappe.png` }); await page.click('[data-a="ok"]'); await page.waitForTimeout(600); }
