@@ -176,6 +176,7 @@ class Game {
     const a = this.camera.aspect;
     if (name === 'jeu') return this.fitBoard();
     if (name === 'hote') return a < 0.85 ? { pos: [0, 8.2, 13], tgt: [0, 5.2, -8], fov: 58 } : { pos: [0, 7.2, 9.5], tgt: [0, 5.6, -8], fov: 50 };
+    if (name === 'hoteModal') return a < 0.85 ? { pos: [0, 9.5, 10], tgt: [0, 0.5, -5.3], fov: 60 } : { pos: [0, 6.6, 6.4], tgt: [0, 0.6, -5.3], fov: 50 };
     if (name === 'large') return a < 0.85 ? { pos: [4, 12, 24], tgt: [0, 3.5, -4], fov: 62 } : { pos: [9, 9, 17], tgt: [0, 3, -3], fov: 55 };
     if (name === 'titre') return a < 0.85 ? { pos: [1.5, 9.5, 17], tgt: [0, 4.6, -8], fov: 58 } : { pos: [4, 7.6, 11.5], tgt: [-5.5, 4.4, -8], fov: 50 };
     const hs = this.cabin.hotspots && this.cabin.hotspots[name];
@@ -645,6 +646,12 @@ class Game {
       case 'wick': if (ev.pay === 'carte' && ev.u) this.ui.toast('La nuit prend : ' + ev.u.def.name + '.'); else this.ui.toast('La nuit prend trois braises.'); host.gesture('prendre'); break;
       case 'gain_card': A.sfx('reward'); break;
       case 'contract': A.sfx('secret'); A.sfx('loot_core'); this.ui.banner('Contrat tenu', CONTRACTS[ev.id].name + ' : +1 noyau dans le sac', 'petit'); this.bark('contractDone', true, 'amuse'); break;
+      case 'status': {
+        const TIPS = { burn: 'Carré orange : elle brûle. Le feu ignore l\'armure.', oil: 'Carré violet : huilée. Ralentie, et le feu lui fait double dégât.', freeze: 'Carré cyan : gelée. Les coups et les pièges lui font bien plus mal.', rust: 'Carré brun : rouillée. Son armure ne compte plus.', stun: 'Carré jaune : étourdie. Un piège la frappe double.' };
+        const k = 'tip_' + ev.s;
+        if (TIPS[ev.s] && !this.save.seen[k] && !this.ui.modalOpen && !(r.tuto && r.tuto.step < 9)) { this.save.seen[k] = 1; this.ui.toast(TIPS[ev.s], 4200); }
+        break;
+      }
       case 'gain_relic': A.sfx('secret'); this.ui.toast(RELICS[ev.id].name + ' : ' + RELICS[ev.id].text); break;
       case 'relic': if (ev.id === 'cire') { this.ui.toast('Cire d\'abeille : la porte tient bon.'); A.sfx('shield_hit'); } break;
       case 'prep': host.gesture('donner'); break;
@@ -657,22 +664,24 @@ class Game {
     const r = this.run; if (!r || r.sim.phase !== 'recompense') return;
     const sim = r.sim; const o = sim.rewardOptions;
     this.cabin.host.gesture('donner'); this.cabin.host.setMood('amuse');
+    this.ui.hush();
+    this.setCam('hoteModal', false, 2.2);
     this.audio.sfx('card_flip');
     if (sim.rewardKind === 'breloque') {
       this.ui.modal(`<div class="panel"><h2>Le Cirier vide ses poches</h2><p class="quote">« ${pickLine('relic')} »</p>
         <div class="relics-row">${o.map((id, i) => { const b = RELICS[id]; return `<button class="relic" data-a="pick" data-v="${i}"><img src="${thumb(b.icon)}" alt=""><b>${b.name}</b><span>${b.text}</span></button>`; }).join('')}</div>
         <p>Une breloque agit jusqu'à la fin de cette veillée. Elle ne quitte pas la table.</p></div>`, {
-        pick: (v) => { this.ui.closeModal(); sim.pickReward(Number(v)); },
-      });
+        pick: (v) => { this.ui.closeModal(); this.setCam('jeu', false, 2.4); sim.pickReward(Number(v)); },
+      }, 'low');
       return;
     }
     const line = r.tuto ? 'Prends-en une. Si tu repars vivant, elle est à toi pour toujours.' : pickLine('reward');
     this.ui.modal(`<div class="panel"><h2>Le Cirier te tend trois cartes</h2><p class="quote">« ${line} »</p>
       <div class="cards-row">${o.map((id, i) => `<div data-a="pick" data-v="${i}">${cardHTML(id, { big: true, level: sim.cardLevel(id) })}${this.save.collection[id] ? '' : '<p class="gold" style="text-align:center;margin:2px 0 0">nouvelle</p>'}</div>`).join('')}</div>
       <div class="row"><button class="btn petit back" data-a="skip">Refuser<span class="sub">+8 de ferraille</span></button></div></div>`, {
-      pick: (v) => { this.ui.closeModal(); sim.pickReward(Number(v)); },
-      skip: () => { this.ui.closeModal(); sim.pickReward(-1); },
-    });
+      pick: (v) => { this.ui.closeModal(); this.setCam('jeu', false, 2.4); sim.pickReward(Number(v)); },
+      skip: () => { this.ui.closeModal(); this.setCam('jeu', false, 2.4); sim.pickReward(-1); },
+    }, 'low');
   }
   choiceModal() {
     const r = this.run; if (!r || r.sim.phase !== 'choix') return;
@@ -684,6 +693,8 @@ class Game {
     const wick = sim.wickOptions(); const pricey = sim.priciest();
     const braise = sim.waveBraise();
     this.cabin.host.setMood('avide');
+    this.ui.hush();
+    this.setCam('hoteModal', false, 2.2);
     const last = sim.wave === z.waves - 1;
     const minis = sim.bag.cards.length ? `<div class="minis">${sim.bag.cards.map((id) => `<div class="mini" data-tip="<b>${CARDS[id].name}</b>${CARDS[id].text}"><img src="${thumb('c:' + id)}" alt=""></div>`).join('')}</div>` : '';
     const OFFERS = {
@@ -697,24 +708,23 @@ class Game {
         <div class="side"><h3>Partir maintenant</h3><div class="big">${now} <small>ferraille</small></div>
           <p>${sim.bag.ferraille} dans le sac × ${fr(mult)} de prime${sim.bag.noyaux ? ` · <span class="cold">${sim.bag.noyaux} noyau${sim.bag.noyaux > 1 ? 'x' : ''}</span>` : ''}</p>
           ${minis ? `<p class="gold">${sim.bag.cards.length} carte${sim.bag.cards.length > 1 ? 's' : ''} trouvée${sim.bag.cards.length > 1 ? 's' : ''}, à toi pour toujours :</p>${minis}` : ''}
-          <p class="ok">Tout ça est sauvé.</p>
           <button class="btn or" data-a="leave">Prendre le sac et partir</button></div>
         <div class="side"><h3>Rester</h3><div class="big">× ${fr(mult + 0.06)} <small>de prime si tu tiens</small></div>
-          <p>${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} Tu reçois ${braise} braises et ${sim.meta.drawWave} cartes. Prime de vague : +${prime}.</p>
+          <p class="info">${last ? '<span class="danger">Dernière vague : le maître des lieux.</span>' : `Vague ${sim.wave + 1} sur ${z.waves}.`} Tu reçois ${braise} braises et ${sim.meta.drawWave} cartes. Prime de vague : +${prime}.</p>
           <div class="foes" style="display:flex;gap:4px;flex-wrap:wrap">${sum.map((f) => { const d = ENEMIES[f.type]; return `<div class="foe ${d.boss ? 'boss' : ''} ${this.save.seen[f.type] ? '' : 'new'}" data-tip="<b>${d.name}</b>${d.text}"><img src="${thumb('e:' + f.type)}" alt="">${f.count > 1 ? `<b>${f.count}</b>` : ''}</div>`; }).join('')}</div>
-          <p class="danger">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
+          <p class="danger stake">Flamme : ${sim.flame}/${sim.flameMax}. Si elle meurt, le Cirier garde ${sim.meta.insurance ? 'presque ' : ''}tout${sim.bag.cards.length ? ', cartes comprises' : ''}.</p>
           ${wick.length ? `<p class="danger">La nuit use la bougie. Pour rester, donne-lui quelque chose :</p><div class="wick">${wick.map((w) => `<button class="btn rouge petit" data-a="stay" data-v="${w}">${w === 'flamme' ? 'Une flamme<span class="sub">il t\'en restera ' + (sim.flame - 1) + '</span>' : w === 'braises' ? 'Trois braises<span class="sub">tu en recevras ' + Math.max(0, braise - 3) + '</span>' : 'Une carte posée<span class="sub">' + pricey.def.name + '</span>'}</button>`).join('')}</div>` : '<button class="btn rouge" data-a="stay">Rester à table</button>'}</div>
       </div>
       ${off ? `<div class="offer"><p>${off[0]}</p><button class="btn petit" data-a="offer">${off[1]}</button></div>` : ''}</div>`, {
       leave: () => { this.ui.closeModal(); this.bark('choiceLeave', true, 'calme'); sim.leave(); },
-      stay: (v) => { this.ui.closeModal(); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(v); },
+      stay: (v) => { this.ui.closeModal(); this.setCam('jeu', false, 2.4); this.bark('choiceStay', true, 'avide'); this.audio.sfx('card_draw'); sim.stay(v); },
       offer: () => {
         const o = sim.acceptOffer(); if (!o) return;
         this.audio.sfx('sacrifice'); this.cabin.host.gesture('prendre'); this.cabin.host.setMood('avide');
         this.ui.toast(o.card ? 'Tu reçois : ' + CARDS[o.card].name : o.unit ? o.unit + ' est à lui. Prime +0,35.' : '+5 braises. Elles viendront plus nombreuses.');
         this.choiceModal();
       },
-    });
+    }, 'low');
   }
 
   leaveModal() {
@@ -823,12 +833,13 @@ class Game {
       r.tuto.step = 5;
       say(T.goat);
       if (!await until(() => sim.units.some((u) => u.id === 'chevre') || sim.phase !== 'prep')) return;
+      if (sim.phase !== 'prep') this.ui.hush();
       if (sim.phase === 'prep') {
         r.tuto.step = 6;
         this.cabin.host.gesture('pencher'); this.cabin.host.setMood('avide');
         say(T.knife);
         if (!await until(() => !sim.units.some((u) => u.id === 'chevre') || sim.phase !== 'prep')) return;
-        if (sim.phase === 'prep') await this.ui.say([T.knifeOk, T.braise], { hold: 3600, bark: true });
+        if (sim.phase === 'prep') await this.ui.say([T.knifeOk, T.braise], { hold: 3600, bark: true }); else this.ui.hush();
       }
     }
     if (this.run === r) r.tuto.step = 9;

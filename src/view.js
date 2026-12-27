@@ -136,6 +136,17 @@ function streakGeo() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   return g;
 }
+/** ombre de contact : deux disques noirs superposés (pénombre + cœur), à plat, rayon 1 */
+function blobGeo() {
+  const P = [], N = 12;
+  for (const [r, y] of [[1, 0], [0.62, 0.004]]) for (let i = 0; i < N; i++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832;
+    P.push(0, y, 0, Math.sin(a) * r, y, Math.cos(a) * r, Math.sin(b) * r, y, Math.cos(b) * r);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  return g;
+}
+const SH_MAX = 192;
 // pictogrammes d'état : brûlure, huile, gel, rouille, étourdi, poison, marqué → [fond, liseré]
 const PIP = [[0xff7a14, 0x000000], [0x3c1f78, 0xd6c2ff], [0x5ae6ff, 0x000000], [0xa8521c, 0x000000], [0xffe93a, 0x000000], [0x5fd83a, 0x000000], [0xf2ead8, 0x000000]];
 
@@ -164,6 +175,12 @@ export class View {
     };
     this.ringGeo = new THREE.RingGeometry(0.82, 1, 24); this.ringGeo.rotateX(-Math.PI / 2);
     this.lineMat = new THREE.LineBasicMaterial({ color: 0xc8f0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    // ombres de contact de toutes les unités et machines au sol : UN maillage instancié, matrices réécrites chaque image
+    this.shadows = new THREE.InstancedMesh(blobGeo(), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }), SH_MAX);
+    this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.shA = this.shadows.instanceMatrix.array; this.shA.fill(0); this.shN = 0;
+    for (let i = 0; i < SH_MAX; i++) { this.shA[i * 16 + 5] = 1; this.shA[i * 16 + 15] = 1; }
+    this.shadows.count = 0; this.shadows.frustumCulled = false; this.shadows.renderOrder = 1; this.group.add(this.shadows);
     for (const u of sim.units) this._addUnit(u, true);
   }
 
@@ -188,6 +205,11 @@ export class View {
     if (g.userData.shadow) g.userData.shadow.visible = true;
     this.group.add(g); this.enemies.set(e.uid, v);
     return v;
+  }
+  /** pose une ombre de contact (disque de rayon r) pour cette image */
+  _shadow(x, y, z, r) {
+    const i = this.shN; if (i >= SH_MAX || r <= 0.01) return; this.shN = i + 1;
+    const a = this.shA, o = i * 16; a[o] = r; a[o + 10] = r; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z;
   }
   /** rend un modèle de machine à la réserve (les boss sont détruits) */
   _recycle(g, e) {
@@ -503,7 +525,7 @@ export class View {
     for (const ev of sim.takeEvents()) { try { this.handle(ev); this.h.onEvent && this.h.onEvent(ev); } catch (err) { console.error('fx', ev.t, err); } }
     for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.t <= 0) { this.timers.splice(i, 1); tm.fn(); } }
     const active = sim.phase === 'vague';
-    const M = this.marks; M.begin();
+    const M = this.marks; M.begin(); this.shN = 0;
     // unités
     for (const v of this.units.values()) {
       const u = v.u; const age = t - v.born;
@@ -517,6 +539,7 @@ export class View {
         if (off) U.uColor.value.setRGB(0.3, 0.46, 0.85); else if (u.spent) U.uColor.value.setRGB(0.36, 0.34, 0.4); else if (u.boost > 0 || sim.minuit > 0 || (sim.stoke > 0 && u.kind === 'tourelle')) U.uColor.value.setRGB(1.25, 1.1, 0.8); else U.uColor.value.setRGB(1, 1, 1);
         if (u.burning > 0) U.uEmissive.value.setRGB(0.5, 0.18, 0.02); else U.uEmissive.value.setRGB(0, 0, 0);
       }
+      if (u.kind === 'tourelle') this._shadow(u.x, BOARD_Y + 0.014, u.z, 0.5 * (1 - dis)); else if (u.kind === 'creature') this._shadow(v.g.position.x, PATH_Y + 0.024, v.g.position.z, 0.4 * (1 - dis));
       if (v.pop) { v.pop = Math.max(0, v.pop - dt * 3); const s = 1.1 * (1 + Math.sin(v.pop * Math.PI) * 0.25); v.g.scale.set(s, 1.1 * (1 + Math.sin(v.pop * Math.PI) * 0.4), s); }
       if (off && Math.random() < dt * 20) P.emit(u.x + (Math.random() - 0.5) * 0.5, BOARD_Y + 0.3 + Math.random() * 0.6, u.z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.4, 0.4 + Math.random(), (Math.random() - 0.5) * 1.4, 0.28, 0.08, Math.random() < 0.3 ? 0xffffff : 0x4fe0e8, 3);
       if (u.burning > 0 && Math.random() < dt * 22) P.emit(u.x + (Math.random() - 0.5) * 0.7, BOARD_Y + 0.05, u.z + (Math.random() - 0.5) * 0.7, 0, 0.8 + Math.random(), 0, 0.55, 0.13, Math.random() < 0.5 ? 0xff7a1a : 0xffc23a, -0.5);
@@ -538,10 +561,12 @@ export class View {
       const age = t - v.born;
       const sc = Math.min(1, age / 0.35) * (e.def.boss ? 1 : 1.38) * (e.grounded > 0 ? 0.92 : 1); g.scale.setScalar(Math.max(0.01, sc));
       if (e.fly) g.position.y += ((e.grounded > 0 ? PATH_Y - 0.5 : PATH_Y) - g.position.y) * Math.min(1, dt * 6);
+      if (!g.userData.shadow) this._shadow(g.position.x, e.def.boss ? BOARD_Y + 0.014 : PATH_Y + 0.024, g.position.z, (g.userData.radius || 0.3) * sc * (e.def.boss ? 0.95 : 0.82)); // les volants portent leur propre ombre
       v.flash = Math.max(0, v.flash - dt * 7);
       const frozen = st.frozen > 0, oil = st.oil > 0, burn = st.burn > 0;
       // teintes d'état franches : huile = sombre à reflets violets, rouille = orange, gel = cyan clair, brûlure = braise pulsante
-      let cr = 1, cg = 1, cb = 1, er = 0, eg = 0, eb = 0, fl = v.flash * 0.62, fc = 0xffffff;
+      // acier légèrement bleuté et lueur froide de base : les machines se détachent du sol sous la bougie
+      let cr = 0.95, cg = 1.02, cb = 1.14, er = 0.035, eg = 0.055, eb = 0.1, fl = v.flash * 0.62, fc = 0xffffff;
       if (oil) { cr = 0.3; cg = 0.2; cb = 0.55; er = 0.04; eb = 0.13; }
       else if (st.rust > 0) { cr = 1.45; cg = 0.6; cb = 0.2; if (!burn) { er = 0.1; eg = 0.03; } }
       else if (st.mark > 0) { cr = 1.25; cg = 1.05; cb = 0.8; }
@@ -587,6 +612,7 @@ export class View {
       }
     }
     M.end();
+    this.shadows.count = this.shN; this.shadows.visible = this.shN > 0; this.shadows.instanceMatrix.needsUpdate = true;
     // projectiles : traînée courte derrière chaque tir
     for (const pv of this.projs.values()) {
       const p = pv.p, m = pv.m;
@@ -670,7 +696,7 @@ export class View {
     for (const pool of this.modelPool.values()) for (const g of pool) this._free(g);
     for (const r of this.ringPool) r.m.material.dispose();
     for (const l of this.linePool) { l.l.geometry.dispose(); l.l.material.dispose(); }
-    this.marks.mesh.material.dispose(); this.parts.points.material.dispose();
+    this.marks.mesh.material.dispose(); this.parts.points.material.dispose(); this.shadows.material.dispose(); this.shadows.dispose();
     for (const sk of this.streaks) sk.material.dispose();
     this.scene.remove(this.group);
     setLight(3, 0, 0, 0, 0x000000, 0, 1);

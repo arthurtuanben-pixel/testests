@@ -257,7 +257,7 @@ export class UI {
     void b.offsetWidth; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
     clearTimeout(this._banT); this._banT = setTimeout(() => b.classList.add('hidden'), 2600);
   }
-  toast(text) { const t = this.el.toast; t.textContent = text; t.classList.toggle('top', this.modalOpen); t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(this._toT); this._toT = setTimeout(() => t.classList.add('hidden'), 2400); }
+  toast(text, ms = 2400) { const t = this.el.toast; t.style.animationDuration = ms + 'ms'; t.textContent = text; t.classList.toggle('top', this.modalOpen); t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(this._toT); this._toT = setTimeout(() => t.classList.add('hidden'), ms); }
   floater(x, y, text, cls = '') {
     if (this.el.fl.childElementCount > 26) return;
     const f = h(`<div class="fl ${cls}" style="left:${x | 0}px;top:${y | 0}px">${esc(text)}</div>`);
@@ -270,8 +270,8 @@ export class UI {
   }
 
   // ------------------------------------------------------------------ modales / écrans
-  modal(html, bind) { const m = this.el.modal; m.innerHTML = html; m.classList.remove('hidden'); this._bind(m, bind); return m; }
-  closeModal() { this.el.modal.classList.add('hidden'); this.el.modal.innerHTML = ''; }
+  modal(html, bind, cls = '') { const m = this.el.modal; m.className = cls; m.innerHTML = html; this.el.toast.classList.add('hidden'); this._bind(m, bind); return m; }
+  closeModal() { this.el.modal.className = 'hidden'; this.el.modal.innerHTML = ''; }
   screen(html, bind, cls = '') { const s = this.el.screen; s.className = cls; s.innerHTML = html; this._bind(s, bind); return s; }
   closeScreen() { this.el.screen.className = 'hidden'; this.el.screen.innerHTML = ''; }
   _bind(root, bind) {

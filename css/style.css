@@ -177,6 +177,9 @@ img { image-rendering: pixelated; }
 /* ------------------------------------------------------------------ modales & écrans */
 #modal, #screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; z-index: 50; padding: 10px; padding-top: calc(10px + var(--safe-t)); padding-bottom: calc(10px + var(--safe-b)); }
 #modal { background: radial-gradient(ellipse at center, rgba(5,3,2,.55), rgba(5,3,2,.9)); z-index: 55; }
+#modal.low { align-items: flex-end; background: linear-gradient(rgba(5,3,2,.05) 0%, rgba(5,3,2,.25) 30%, rgba(5,3,2,.9) 62%); padding-bottom: calc(14px + var(--safe-b)); }
+#modal.low .panel { max-height: 72%; padding-top: 10px; } #modal.low .panel h2 { font-size: 38px; } #modal.low .quote { margin: 3px 0 6px; } #modal.low .choice { margin-top: 6px; gap: 10px; } #modal.low .choice .side { gap: 3px; padding: 6px 9px 8px; } #modal.low .choice .big { font-size: 34px; } #modal.low .cards-row { margin: 8px 0 4px; }
+@media (max-width: 720px), (max-height: 520px) { #modal.low .panel { max-height: 90%; } #modal.low .choice .quote, #modal.low h2 + .quote { display: none; } #modal.low .panel h2 { font-size: 30px; } #modal.low .choice .big { font-size: 28px; } #modal.low .choice p { margin: 2px 0; font-size: 17px; } #modal.low .foe { width: 32px; height: 32px; } }
 #screen { z-index: 45; }
 #screen.dim { background: linear-gradient(90deg, rgba(5,3,2,.88) 0%, rgba(5,3,2,.55) 55%, rgba(5,3,2,.15) 100%); }
 #screen.titre { background: linear-gradient(90deg, rgba(5,3,2,.7) 0%, rgba(5,3,2,.3) 42%, rgba(5,3,2,0) 62%); }
@@ -300,4 +303,6 @@ img { image-rendering: pixelated; }
 @media (pointer: coarse) { .btn.petit { min-height: 44px; } .grid .slot .pm .btn { min-height: 44px; min-width: 44px; } .seg button { min-height: 44px; } .opt input[type=range] { height: 44px; } .kbd { display: none; } }
 @media (max-width: 520px) { .opt { grid-template-columns: 1fr; gap: 2px; } }
 @media (max-height: 520px) { .panel .row { position: sticky; bottom: -12px; background: linear-gradient(rgba(18,13,10,0), #120d0a 30%); padding-top: 14px; margin-bottom: -4px; } }
+@media (max-height: 520px) { #modal.low .choice .side p.info, #modal.low .choice .side p.stake { display: none; } #modal.low .panel { max-height: 94%; padding: 6px 10px 8px; } #modal.low .panel h2 { font-size: 26px; margin: 0; } #modal.low .choice .side h3 { font-size: 22px; } #modal.low .wick .btn, #modal.low .choice .btn { min-height: 40px; font-size: 19px; padding: 2px 8px 4px; } #modal.low .btn .sub { font-size: 14px; margin-top: 0; } }
+@media (max-width: 720px), (max-height: 520px) { .foe.new::after { content: '!'; left: -3px; top: -7px; width: 12px; text-align: center; font-size: 14px; line-height: 13px; padding: 0; border-radius: 6px; } }
 @media (prefers-reduced-motion: reduce) { .card.sel, #bell, .pill.flammes.low { animation: none; } }

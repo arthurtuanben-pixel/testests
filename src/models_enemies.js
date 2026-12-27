@@ -8,6 +8,11 @@ const { PI, sin, cos, abs, max, min } = Math;
 // acier des Séraphes : teintes de la palette, plus saturées pour rester FROIDES sous la lumière de bougie
 const cold = (c, k = 2.4) => { const col = new THREE.Color(c), h = {}; col.getHSL(h); return col.setHSL(h.h, min(1, h.s * k), h.l).getHex(); };
 const A = cold(PAL.acier), AS = cold(PAL.acierSombre), AC = cold(PAL.acierClair), K = PAL.cable, E = PAL.oeil, H = PAL.holo;
+// accents de RÔLE, lisibles en tout petit (lumières ou aplats francs, jamais un repeint complet) :
+// jaune pâle = rapide · cyan = vole / égide · blanc cassé = blindé · vert = répare · bleu électrique = brouille · orange = couvée / obus
+const RY = 0xffe98a, RW = 0xf6f2e6, RW2 = 0xb6bac4, RV = 0x54ff62, RB = 0x3f7dff, RO = 0xff6420;
+/** plaque de blindage : blanc cassé qui reste clair même loin de la bougie */
+const armor = (o = {}) => ({ color: RW, color2: RW2, glow: 0.45, jitter: 0.03, ...o });
 
 // ---------------------------------------------------------------- outils
 function rng(seed, id = '') {
@@ -52,8 +57,8 @@ const DIAG = [[[-1, 1], [1, -1]], [[1, 1], [-1, -1]]];
 
 /** ombre portée tramée des volants (hors userData.mats ; exposée dans userData.shadow) */
 function shadow(g, r) {
-  const b = geo().add(new THREE.CircleGeometry(r, 8), { rx: -PI / 2, y: 0.02, color: 0x000000, jitter: 0 });
-  const m = new THREE.Mesh(b.build(), psxMaterial({ blend: 'door', opacity: 0.55, lit: false, color: 0x000000 }));
+  const b = geo().add(new THREE.CircleGeometry(r, 10), { rx: -PI / 2, y: 0.03, color: 0x000000, jitter: 0 });
+  const m = new THREE.Mesh(b.build(), psxMaterial({ blend: 'door', opacity: 0.78, lit: false, color: 0x000000, fog: 0 }));
   g.add(m); g.userData.shadow = m; return m;
 }
 /** bouclier holographique (dôme ou sphère) que le jeu montre/cache : userData.shield */
@@ -93,7 +98,8 @@ const ENEMIES = {
   tique: () => enemy(0.22, 0.16, (r, mat) => {
     const b = geo();
     b.sphere(0.1, 5, 3, { y: 0.115, sy: 0.85, sz: 1.15, ry: PI, color: A, color2: AS });
-    b.box(0.1, 0.03, 0.1, { y: 0.195, z: -0.03, color: AC });
+    b.box(0.09, 0.035, 0.17, { y: 0.2, z: -0.015, color: RY, glow: 1, jitter: 0 });       // dos jaune : rapide
+    b.box(0.2, 0.03, 0.05, { y: 0.17, z: -0.05, color: RY, glow: 1, jitter: 0 });
     eye(b, 0, 0.142, 0.095, 0.052);
     const body = mesh(b, mat, r);
     const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.06, 0.1, sz * 0.05], [sx * 0.15, 0.17, sz * 0.1], [sx * 0.18, 0, sz * 0.13]], 0.024, { color: K, color2: A }));
@@ -111,9 +117,9 @@ const ENEMIES = {
     b.box(0.22, 0.22, 0.17, { y: 0.41, z: 0.05, rx: 0.55, color: A, color2: AS });       // torse voûté
     b.box(0.16, 0.13, 0.1, { y: 0.48, z: -0.05, rx: 0.55, color: AS, color2: K });       // bosse dorsale
     seg(b, [0, 0.5, 0.1], [0, 0.51, 0.2], 0.035, { color: K });
-    b.cone(0.09, 0.07, 6, { y: 0.52, z: 0.22, color: AS });                              // tête-lanterne
-    b.cyl(0.064, 0.064, 0.085, 6, { y: 0.445, z: 0.22, color: E, glow: 1, jitter: 0 });
-    b.cyl(0.075, 0.05, 0.03, 6, { y: 0.39, z: 0.22, color: K });
+    b.cone(0.11, 0.08, 6, { y: 0.54, z: 0.22, color: AS });                              // tête-lanterne
+    b.cyl(0.082, 0.082, 0.11, 6, { y: 0.445, z: 0.22, color: E, glow: 1, jitter: 0 });
+    b.cyl(0.09, 0.06, 0.03, 6, { y: 0.38, z: 0.22, color: K });
     seg(b, [0.05, 0.52, -0.06], [0.1, 0.68, -0.13], 0.018, { color: K });
     const body = mesh(b, mat, r);
     const a = geo();
@@ -138,13 +144,13 @@ const ENEMIES = {
 
   // Bourdon : drone volant à deux rotors, œil ventral
   bourdon: () => enemy(1.0, 0.3, (r, mat, g) => {
-    shadow(g, 0.17);
+    shadow(g, 0.23);
     const hov = new THREE.Group(); r.add(hov);
     const b = geo();
     b.sphere(0.13, 6, 4, { sy: 0.8, sz: 1.25, color: A, color2: AS });
     b.box(0.1, 0.05, 0.17, { y: 0.09, z: -0.02, color: AC });
-    b.box(0.46, 0.03, 0.06, { y: 0.03, color: AS });                                     // bras des rotors
-    for (const sx of [-1, 1]) b.cyl(0.035, 0.045, 0.07, 5, { x: sx * 0.23, y: 0.04, color: K });
+    b.box(0.52, 0.03, 0.06, { y: 0.03, color: AS });                                     // bras des rotors
+    for (const sx of [-1, 1]) b.cyl(0.035, 0.045, 0.07, 5, { x: sx * 0.26, y: 0.04, color: K });
     b.cyl(0.08, 0.055, 0.04, 6, { y: -0.09, z: 0.05, rx: 0.5, color: K });               // orbite ventrale
     eye(b, 0, -0.1, 0.075, 0.06);
     spike(b, [0, 0, -0.12], [0, 0.06, -0.36], 0.05, 0.01, 4, { color: AS });             // queue
@@ -153,8 +159,8 @@ const ENEMIES = {
     mesh(b, mat, hov);
     const rot = [-1, 1].map((sx) => {
       const p = geo();
-      p.box(0.32, 0.008, 0.055, { color: AC }); p.box(0.055, 0.008, 0.32, { color: A });
-      return mesh(p, mat, hov, sx * 0.23, 0.085, 0);
+      p.box(0.4, 0.012, 0.075, { color: H, glow: 1, jitter: 0 }); p.box(0.075, 0.012, 0.4, { color: H, color2: 0x2aa8c0, glow: 1, jitter: 0 });   // pales cyan : vole
+      return mesh(p, mat, hov, sx * 0.26, 0.085, 0);
     });
     let lean = 0;
     return (w, t, f, s) => {
@@ -169,11 +175,12 @@ const ENEMIES = {
   blinde: () => enemy(0.3, 0.42, (r, mat) => {
     const b = geo();
     const arch = (rt, rb, len, o) => b.add(new THREE.CylinderGeometry(rt, rb, len, 6, 1, false, PI / 2, PI), { rx: PI / 2, y: 0.04, sx: 1.7, sz: 0.95, ...o });
-    b.box(0.5, 0.07, 0.56, { y: 0.075, color: K });
+    b.box(0.62, 0.07, 0.6, { y: 0.075, color: K });                                      // jupe sombre : le bord des plaques
     [0.15, 0.2, 0.225, 0.21, 0.16].forEach((rr, i) => {
       const z = 0.24 - i * 0.12;
-      arch(rr * 0.84, rr, 0.165, { z, color: i % 2 ? cold(0x9ca6b8) : AC, color2: A });   // plaques
-      if (i % 4) b.box(0.09, 0.03, 0.11, { y: 0.035 + rr * 0.93, z, color: AS });          // arête rivetée
+      arch(rr * 0.84, rr, 0.165, { z, ...armor(i % 2 ? { color: 0xdcdad0 } : {}) });      // plaques blanc cassé
+      arch(rr * 1.05, rr * 1.05, 0.024, { z: z - 0.086, color: K });                      // liseré sombre au bord de chaque plaque
+      if (i % 4) b.box(0.09, 0.03, 0.11, { y: 0.035 + rr * 0.93, z, color: K });           // arête rivetée
     });
     b.box(0.22, 0.09, 0.1, { y: 0.075, z: 0.36, color: K });
     b.box(0.15, 0.05, 0.03, { y: 0.1, z: 0.415, rx: -0.4, color: E, glow: 1, jitter: 0 });   // visière rouge
@@ -194,8 +201,10 @@ const ENEMIES = {
     spike(b, [0, 0.33, -0.26], [0, 0.17, 0.2], 0.085, 0.055, 5, { color: A, color2: AS, sx: 0.75 });   // échine
     b.cone(0.058, 0.24, 4, { y: 0.15, z: 0.3, rx: PI / 2 + 0.25, color: AC, color2: A });              // museau
     b.box(0.075, 0.035, 0.06, { y: 0.2, z: 0.26, color: E, glow: 1, jitter: 0 });
-    for (let i = 0; i < 3; i++) { const y = 0.36 - i * 0.055, z = -0.2 + i * 0.14; spike(b, [0, y, z], [0, y + 0.12, z - 0.1], 0.035, 0.004, 3, { color: AC, sx: 0.35 }); }
+    for (let i = 0; i < 3; i++) { const y = 0.36 - i * 0.055, z = -0.2 + i * 0.14; spike(b, [0, y, z], [0, y + 0.17, z - 0.13], 0.05, 0.004, 3, { color: RY, glow: 1, jitter: 0, sx: 0.4 }); }   // crête jaune : rapide
+    seg(b, [0, 0.385, -0.27], [0, 0.215, 0.17], 0.1, { color: RY, glow: 1, jitter: 0 }, 0.03);         // bande dorsale lumineuse
     seg(b, [0, 0.34, -0.28], [0, 0.52, -0.48], 0.018, { color: K });                                   // fouet
+    b.box(0.04, 0.04, 0.04, { y: 0.53, z: -0.49, color: RY, glow: 1, jitter: 0 });
     const body = mesh(b, mat, r);
     const fl = geo(), hl = geo();
     for (const sx of [-1, 1]) {
@@ -220,11 +229,11 @@ const ENEMIES = {
     b.cone(0.05, 0.1, 4, { y: 0.11, rx: PI, color: K });                                 // ovipositeur
     mesh(b, mat, core);
     const e = geo();
-    [[0.06, 0.02, 0.05, E], [-0.07, -0.03, 0.03, PAL.lave], [0.01, -0.08, -0.06, PAL.braise], [-0.02, 0.08, -0.05, PAL.lave], [0.07, -0.05, -0.05, E], [-0.03, 0, 0.1, PAL.braise]]
-      .forEach(([x, y, z, c]) => e.sphere(0.05, 5, 3, { x, y, z, sy: 1.25, color: c, glow: 1, jitter: 0 }));
+    [[0.06, 0.02, 0.05, PAL.flamme], [-0.07, -0.03, 0.03, 0xffe9a0], [0.01, -0.08, -0.06, PAL.flamme], [-0.02, 0.08, -0.05, 0xffe9a0], [0.07, -0.05, -0.05, PAL.flamme], [-0.03, 0, 0.1, 0xffe9a0]]
+      .forEach(([x, y, z, c]) => e.sphere(0.06, 5, 3, { x, y, z, sy: 1.25, color: c, glow: 1, jitter: 0 }));   // œufs clairs, visibles à travers le sac
     const eggs = mesh(e, mat, core, 0, 0.35, 0);
-    const sm = psxMaterial({ blend: 'door', opacity: 0.55 }); mats.push(sm);
-    const sac = mesh(geo().sphere(0.21, 7, 5, { sy: 1.1, color: 0xa8bcc8, color2: 0x4e6274 }), sm, core, 0, 0.36, 0);
+    const sm = psxMaterial({ blend: 'door', opacity: 0.72 }); mats.push(sm);
+    const sac = mesh(geo().sphere(0.26, 7, 5, { sy: 1.08, color: RO, color2: 0xd02a14, glow: 0.8, jitter: 0.05 }), sm, core, 0, 0.35, 0);   // sac orange-rouge : couvée
     g.userData.sac = sac;
     const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.1, 0.58, sz * 0.08], [sx * 0.3, 0.7, sz * 0.24], [sx * 0.35, 0, sz * 0.29]], 0.026, { color: AS, color2: A }));
     return (w, t, f) => {
@@ -244,16 +253,17 @@ const ENEMIES = {
     eye(b, 0, 0.23, 0.11, 0.045);
     b.cyl(0.024, 0.04, 0.62, 4, { y: 0.56, color: AS });                                 // mât
     for (const [y, w, ry] of [[0.5, 0.34, 0], [0.66, 0.24, PI / 2]]) {                   // antennes râteaux
-      b.box(w, 0.02, 0.02, { y, ry, color: K });
-      for (const k of [-0.5, 0.5]) b.box(0.02, 0.12, 0.02, { x: ry ? 0 : k * w, z: ry ? k * w : 0, y: y + 0.05, color: K });
+      b.box(w, 0.028, 0.028, { y, ry, color: K });
+      for (const k of [-0.5, 0.5]) b.box(0.034, 0.13, 0.034, { x: ry ? 0 : k * w, z: ry ? k * w : 0, y: y + 0.05, color: RB, color2: K, glow: 0.9, jitter: 0 });
     }
-    spike(b, [0, 0.86, 0], [0, 1.1, 0], 0.014, 0.006, 3, { color: K });
-    b.sphere(0.028, 4, 2, { y: 1.1, color: E, glow: 1 });
+    spike(b, [0, 0.86, 0], [0, 1.1, 0], 0.018, 0.008, 3, { color: K });
+    b.sphere(0.045, 4, 2, { y: 1.12, color: RB, glow: 1, jitter: 0 });
     const body = mesh(b, mat, r);
     const d = geo();
-    d.cone(0.23, 0.08, 7, { rx: -PI / 2 - 0.4, color: AC, color2: A });                  // parabole
-    seg(d, [0, 0, 0], [0, 0.06, 0.14], 0.022, { color: K });
-    d.sphere(0.035, 4, 2, { y: 0.06, z: 0.14, color: E, glow: 1 });
+    d.cone(0.33, 0.1, 8, { rx: -PI / 2 - 0.4, color: 0x9cc0ff, color2: RB, glow: 0.85, jitter: 0.04 });   // grande parabole bleu électrique : brouille
+    d.torus(0.33, 0.022, 3, 8, { rx: -0.4, y: 0.02, z: 0.046, color: 0xd8e6ff, glow: 1, jitter: 0 });       // jante claire
+    seg(d, [0, 0, 0], [0, 0.08, 0.19], 0.026, { color: K });
+    d.sphere(0.05, 4, 2, { y: 0.08, z: 0.19, color: 0xd8e6ff, glow: 1, jitter: 0 });
     d.box(0.05, 0.08, 0.05, { y: -0.05, z: -0.03, color: AS });
     const dish = mesh(d, mat, body, 0, 0.92, 0);
     const l = geo();
@@ -261,7 +271,7 @@ const ENEMIES = {
     const legs = mesh(l, mat, r);
     const rg = geo().torus(0.3, 0.02, 3, 8, { rx: PI / 2, jitter: 0 }).build();
     const rings = [0, 1].map(() => {
-      const m = new THREE.Mesh(rg, psxMaterial({ blend: 'add', color: H, lit: false, depthWrite: false }));
+      const m = new THREE.Mesh(rg, psxMaterial({ blend: 'add', color: 0x5a90ff, lit: false, depthWrite: false }));
       m.position.y = 0.92; r.add(m); mats.push(m.material); return m;
     });
     return (w, t) => {
@@ -277,9 +287,12 @@ const ENEMIES = {
     const b = geo();
     b.cyl(0.19, 0.23, 0.1, 6, { y: 0.17, sx: 1.25, sz: 0.85, color: A, color2: AS });    // carapace plate
     b.box(0.3, 0.035, 0.2, { y: 0.235, color: AC });
-    b.cyl(0.08, 0.08, 0.32, 6, { y: 0.32, z: -0.08, rz: PI / 2, color: 0x7aa2b4 });      // bonbonne
-    b.cyl(0.084, 0.084, 0.05, 6, { y: 0.32, z: -0.08, rz: PI / 2, color: PAL.neige });
-    b.box(0.04, 0.05, 0.04, { x: 0.18, y: 0.32, z: -0.08, color: K });
+    b.cyl(0.1, 0.1, 0.36, 6, { y: 0.34, z: -0.08, rz: PI / 2, color: RV, glow: 1, jitter: 0.04 });   // bonbonne vert vif : répare
+    b.cyl(0.106, 0.106, 0.05, 6, { y: 0.34, z: -0.08, rz: PI / 2, color: K });
+    b.box(0.05, 0.06, 0.05, { x: 0.2, y: 0.34, z: -0.08, color: K });
+    b.box(0.05, 0.06, 0.05, { x: -0.2, y: 0.34, z: -0.08, color: K });
+    b.box(0.2, 0.02, 0.06, { y: 0.255, z: 0.08, color: RV, glow: 1, jitter: 0 });         // croix verte sur le capot
+    b.box(0.06, 0.02, 0.17, { y: 0.255, z: 0.08, color: RV, glow: 1, jitter: 0 });
     seg(b, [0.18, 0.32, -0.08], [0.17, 0.24, 0.1], 0.02, { color: K });                  // tuyau
     eye(b, -0.07, 0.22, 0.17, 0.05);
     chain(b, [[-0.2, 0.18, 0.1], [-0.27, 0.2, 0.26]], 0.04, { color: AS });              // petite pince
@@ -291,8 +304,8 @@ const ENEMIES = {
     spike(a, [-0.06, 0.12, 0.3], [-0.09, 0.08, 0.39], 0.035, 0.014, 4, { color: K });    // buse
     const arm = mesh(a, mat, body, 0.16, 0.22, 0.12);
     const sp = geo();
-    sp.sphere(0.05, 4, 2, { color: PAL.foudre, glow: 1, jitter: 0 });
-    for (const rz of [0, PI / 2, PI / 4, -PI / 4]) sp.box(rz % (PI / 2) ? 0.13 : 0.2, 0.018, 0.018, { rz, color: PAL.foudre, glow: 1, jitter: 0 });
+    sp.sphere(0.055, 4, 2, { color: 0xd8ffd0, glow: 1, jitter: 0 });
+    for (const rz of [0, PI / 2, PI / 4, -PI / 4]) sp.box(rz % (PI / 2) ? 0.15 : 0.24, 0.026, 0.026, { rz, color: RV, glow: 1, jitter: 0 });
     const spark = mesh(sp, mat, arm, -0.1, 0.065, 0.42);
     return (w, t, f) => {
       const p = w * 10;
@@ -313,11 +326,12 @@ const ENEMIES = {
     b.cyl(0.2, 0.2, 0.04, 6, { y: 0.28, ry: PI / 6, color: AC });
     b.box(0.13, 0.055, 0.03, { y: 0.45, z: 0.118, color: E, glow: 1, jitter: 0 });       // fente rouge
     b.cyl(0.21, 0.12, 0.07, 6, { y: 0.635, color: AC, color2: A });                      // coupe émettrice
-    b.sphere(0.075, 5, 3, { y: 0.75, color: H, glow: 1, jitter: 0 });
-    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; spike(b, [cos(a) * 0.18, 0.66, sin(a) * 0.18], [cos(a) * 0.1, 0.9, sin(a) * 0.1], 0.028, 0.005, 3, { color: AC }); }
+    b.sphere(0.125, 5, 3, { y: 0.78, color: 0xb8fbff, color2: H, glow: 1, jitter: 0 });    // émetteur cyan : égide
+    b.cyl(0.175, 0.185, 0.05, 6, { y: 0.2, ry: PI / 6, color: H, glow: 1, jitter: 0 });
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; spike(b, [cos(a) * 0.19, 0.66, sin(a) * 0.19], [cos(a) * 0.13, 0.96, sin(a) * 0.13], 0.03, 0.005, 3, { color: AC }); }
     mesh(b, mat, hov);
     const rg = geo().torus(0.27, 0.024, 3, 8, { rx: PI / 2, color: AS });
-    for (let i = 0; i < 4; i++) rg.box(0.05, 0.05, 0.05, { x: cos(i * PI / 2) * 0.27, z: sin(i * PI / 2) * 0.27, color: H, glow: 1 });
+    for (let i = 0; i < 4; i++) rg.box(0.07, 0.07, 0.07, { x: cos(i * PI / 2) * 0.27, z: sin(i * PI / 2) * 0.27, color: H, glow: 1, jitter: 0 });
     const ring = mesh(rg, mat, hov, 0, 0.42, 0);
     const sh = shieldMesh(g, 1.3, 0, true);
     return (w, t, f) => {
@@ -359,13 +373,16 @@ const ENEMIES = {
     const b = geo();
     b.box(0.46, 0.34, 0.62, { y: 0.42, z: -0.1, color: A, color2: AS });
     b.box(0.52, 0.16, 0.34, { y: 0.63, color: AS, color2: A });                                    // garrot
-    b.box(0.78, 0.6, 0.1, { y: 0.44, z: 0.33, rx: -0.18, color: AC, color2: A });                  // front-bouclier
-    b.box(0.16, 0.66, 0.16, { y: 0.44, z: 0.37, rx: -0.18, ry: PI / 4, color: AC, color2: AS });   // étrave
+    b.box(0.86, 0.68, 0.07, { y: 0.44, z: 0.3, rx: -0.18, color: K });                             // cadre sombre du front
+    b.box(0.78, 0.6, 0.1, { y: 0.44, z: 0.34, rx: -0.18, ...armor() });                            // front-bouclier blanc cassé : blindé
+    b.box(0.16, 0.66, 0.16, { y: 0.44, z: 0.38, rx: -0.18, ry: PI / 4, ...armor({ color2: 0x8e94a2 }) });   // étrave
+    b.box(0.5, 0.05, 0.36, { y: 0.725, z: -0.02, ...armor() });                                    // plaque de garrot (visible d'en haut)
+    b.box(0.56, 0.03, 0.42, { y: 0.705, z: -0.02, color: K });
     for (const sx of [-1, 1]) {
       b.box(0.1, 0.5, 0.3, { x: sx * 0.41, y: 0.42, z: 0.2, ry: -sx * 0.5, color: A, color2: AS });   // joues
-      spike(b, [sx * 0.3, 0.7, 0.28], [sx * 0.38, 0.88, 0.52], 0.055, 0.008, 4, { color: AC });       // cornes
+      spike(b, [sx * 0.3, 0.7, 0.28], [sx * 0.4, 0.92, 0.56], 0.065, 0.008, 4, armor());              // cornes
       b.cyl(0.035, 0.035, 0.2, 5, { x: sx * 0.14, y: 0.78, z: -0.3, color: K });                      // échappements
-      b.box(0.17, 0.055, 0.04, { x: sx * 0.21, y: 0.61, z: 0.335, rx: -0.18, rz: -sx * 0.3, color: E, glow: 1, jitter: 0 });   // yeux en fente
+      b.box(0.19, 0.07, 0.04, { x: sx * 0.21, y: 0.61, z: 0.35, rx: -0.18, rz: -sx * 0.3, color: E, glow: 1, jitter: 0 });   // yeux en fente
     }
     const body = mesh(b, mat, r);
     const legs = legSets(r, mat, DIAG, (l, sx, sz) => {
@@ -390,8 +407,10 @@ const ENEMIES = {
     b.box(0.18, 0.07, 0.14, { y: 0.29, z: -0.27, color: K });                            // caisse à obus
     const body = mesh(b, mat, r);
     const c = geo();
-    c.cyl(0.04, 0.06, 0.72, 6, { z: 0.32, rx: PI / 2, color: AC, color2: A });           // tube
-    c.cyl(0.072, 0.072, 0.09, 6, { z: 0.66, rx: PI / 2, color: K });                     // frein de bouche
+    c.cyl(0.05, 0.07, 0.92, 6, { z: 0.42, rx: PI / 2, color: K, color2: AS });           // long tube sombre : artillerie
+    c.cyl(0.09, 0.09, 0.11, 6, { z: 0.86, rx: PI / 2, color: K });                       // frein de bouche
+    c.cyl(0.07, 0.07, 0.03, 6, { z: 0.92, rx: PI / 2, color: RO, glow: 1, jitter: 0 });  // bouche orange
+    c.cyl(0.094, 0.094, 0.03, 6, { z: 0.78, rx: PI / 2, color: RO, glow: 1, jitter: 0 });
     c.box(0.17, 0.17, 0.24, { z: -0.04, color: AS, color2: K });                         // culasse
     for (const sx of [-1, 1]) c.cyl(0.022, 0.022, 0.3, 4, { x: sx * 0.078, y: -0.02, z: 0.2, rx: PI / 2, color: A });
     c.box(0.05, 0.06, 0.1, { x: 0.1, y: 0.11, color: K });
@@ -421,9 +440,10 @@ const ENEMIES = {
     const body = mesh(b, mat, r);
     const arms = [-1, 1].map((sx) => {
       const a = geo();
-      seg(a, [0, 0, 0], [sx * 0.12, 0.1, 0.06], 0.04, { color: A });
-      spike(a, [sx * 0.12, 0.08, 0.05], [sx * 0.1, 0.38, 0.3], 0.065, 0.004, 4, { color: AC, color2: A, sz: 0.25 });   // faux
-      spike(a, [sx * 0.12, 0.1, 0.06], [sx * 0.16, 0.16, -0.06], 0.03, 0.004, 3, { color: AC });
+      seg(a, [0, 0, 0], [sx * 0.14, 0.1, 0.06], 0.045, { color: A });
+      spike(a, [sx * 0.14, 0.08, 0.05], [sx * 0.12, 0.46, 0.38], 0.085, 0.004, 4, { color: 0xffffff, color2: RW, glow: 0.75, jitter: 0, sz: 0.3 });   // grandes faux blanches : élite
+      seg(a, [sx * 0.14, 0.05, 0.1], [sx * 0.12, 0.44, 0.4], 0.026, { color: E, glow: 1, jitter: 0 });                 // liseré rouge du tranchant
+      spike(a, [sx * 0.14, 0.1, 0.06], [sx * 0.2, 0.18, -0.08], 0.035, 0.004, 3, { color: RW, glow: 0.6 });
       return mesh(a, mat, body, sx * 0.06, 0.7, 0.1);
     });
     const legs = legSets(r, mat, DIAG, (l, sx, sz) => chain(l, [[sx * 0.05, 0.36, sz * 0.06 - 0.1], [sx * 0.22, 0.5, sz * 0.2 - 0.1], [sx * 0.28, 0, sz * 0.26 - 0.1]], 0.028, { color: AS, color2: A }));
@@ -448,10 +468,10 @@ const ENEMIES = {
     mesh(b, mat, top);
     // profil de la cloche [y, rayon] sous le pivot
     const P = [[-0.02, 0.14], [-0.13, 0.24], [-0.35, 0.44], [-0.82, 0.52], [-1.08, 0.64], [-1.24, 0.8], [-1.29, 0.77]];
-    const C = [0x2c2824, 0x322c26, 0x3c342a, 0x44392c, 0x584830, 0x7c653a, 0x4a3c28];
+    const C = [0x2e2218, 0x3a2a18, 0x4a341a, 0x5c401c, 0x76541f, 0xa67c2c, 0x5a421e];   // bronze franc, presque auto-éclairé : si haut, il serait délavé par la lampe
     const rAt = (y) => { for (let i = 0; i < P.length - 1; i++) if (y >= P[i + 1][0]) { const k = (y - P[i][0]) / (P[i + 1][0] - P[i][0]); return P[i][1] + (P[i + 1][1] - P[i][1]) * k; } return 0.77; };
     const c = geo();
-    for (let i = 0; i < P.length - 1; i++) c.add(new THREE.CylinderGeometry(P[i][1], P[i + 1][1], P[i][0] - P[i + 1][0], 8, 1, true), { y: (P[i][0] + P[i + 1][0]) / 2, ry: PI / 8, color: C[i], color2: C[i + 1], jitter: 0.1 });
+    for (let i = 0; i < P.length - 1; i++) c.add(new THREE.CylinderGeometry(P[i][1], P[i + 1][1], P[i][0] - P[i + 1][0], 8, 1, true), { y: (P[i][0] + P[i + 1][0]) / 2, ry: PI / 8, color: C[i], color2: C[i + 1], glow: 0.85, jitter: 0.12 });
     c.cyl(0.14, 0.14, 0.03, 8, { y: -0.015, color: C[0] });
     c.add(new THREE.CylinderGeometry(rAt(-0.65) + 0.014, rAt(-0.71) + 0.014, 0.06, 8, 1, true), { y: -0.68, ry: PI / 8, color: 0x6a5634 });   // frette
     c.add(new THREE.CircleGeometry(0.78, 8), { rx: PI / 2, ry: PI / 8, y: -1.24, color: 0x1a0806 });               // gueule sombre
@@ -460,6 +480,8 @@ const ENEMIES = {
     const F = [[0.08, -1.28], [-0.07, -1.08], [0.07, -0.92], [-0.05, -0.66], [0.06, -0.48], [0, -0.33]];
     const fp = ([x, y]) => [x, y, rAt(y) * 0.924 + 0.014];
     for (let i = 0; i < F.length - 1; i++) seg(c, fp(F[i]), fp(F[i + 1]), 0.075 - i * 0.009, { color: E, glow: 1, jitter: 0 }, 0.02);
+    for (let i = 0; i < F.length - 2; i++) { const p = fp(F[i]), q = fp(F[i + 1]); seg(c, [-p[0], p[1], -p[2]], [-q[0], q[1], -q[2]], 0.07 - i * 0.009, { color: E, glow: 1, jitter: 0 }, 0.02); }   // la fissure court aussi dans le dos
+    c.add(new THREE.CylinderGeometry(0.815, 0.8, 0.05, 8, 1, true), { y: -1.25, ry: PI / 8, color: E, color2: PAL.lave, glow: 1, jitter: 0 });   // lèvre rougeoyante
     c.box(0.2, 0.2, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.024, rz: PI / 4, color: E, glow: 1, jitter: 0 });
     c.box(0.05, 0.14, 0.02, { x: 0.01, y: -0.79, z: rAt(-0.79) * 0.924 + 0.036, color: 0x1a0806, jitter: 0 });
     const bell = mesh(c, mat, top, 0, 2.0, 0);
@@ -520,9 +542,10 @@ const ENEMIES = {
     mesh(b, mat, body);
     const plates = [];
     for (const sz of [1, -1]) for (const sx of [-1, 1]) {
-      const p = geo(), c2 = sz > 0 ? A : 0x7a8496;
-      p.box(0.48, 0.07, 0.72, { x: sx * 0.26, y: -0.025, rz: -sx * 0.12, color: AC, color2: c2 });
-      p.box(0.07, 0.58, 0.72, { x: sx * 0.5, y: -0.33, rz: sx * 0.1, color: AC, color2: c2 });
+      const p = geo(), c2 = sz > 0 ? 0xaeb4c2 : 0x969cac;
+      p.box(0.48, 0.07, 0.72, { x: sx * 0.26, y: -0.025, rz: -sx * 0.12, ...armor({ color2: c2 }) });
+      p.box(0.07, 0.58, 0.72, { x: sx * 0.5, y: -0.33, rz: sx * 0.1, ...armor({ color2: c2 }) });
+      p.box(0.5, 0.03, 0.05, { x: sx * 0.26, y: 0.0, z: -sz * 0.355, rz: -sx * 0.12, color: K });   // joint sombre entre plaques
       p.box(0.09, 0.06, 0.74, { x: sx * 0.535, y: -0.62, color: K });
       const m = mesh(p, mat, body, sx * 0.07, 1.46, sz * 0.38 - 0.1);
       m.userData.side = sx; plates.push(m);
@@ -546,7 +569,7 @@ const ENEMIES = {
 
   // L'Archange : séraphin volant, masque à œil unique, 6 ailes-panneaux, auréole, bouclier sphérique
   archange: () => enemy(2.5, 0.7, (r, mat, g) => {
-    shadow(g, 0.5);
+    shadow(g, 0.62);
     const hov = new THREE.Group(); r.add(hov);
     const b = geo();
     b.cyl(0.25, 0.1, 0.5, 6, { y: 0.14, sz: 0.65, color: AC, color2: A });               // buste
@@ -573,7 +596,7 @@ const ENEMIES = {
     for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
       const wg = geo(), L = LEN[k];
       wg.box(L + 0.12, 0.045, 0.045, { x: sx * (L / 2 + 0.06), y: 0.13, color: AC });    // longeron
-      for (let j = 0; j < 2; j++) wg.box(L / 2 - 0.04, 0.25 - j * 0.05, 0.02, { x: sx * (0.14 + (j + 0.5) * L / 2), y: j * 0.025, color: j ? 0x2a3c6c : 0x223058, color2: 0x10162c, glow: 0.25 });   // cellules solaires
+      for (let j = 0; j < 2; j++) wg.box(L / 2 - 0.04, 0.25 - j * 0.05, 0.02, { x: sx * (0.14 + (j + 0.5) * L / 2), y: j * 0.025, color: j ? 0x8ff4ff : H, color2: 0x1a4a78, glow: 0.85, jitter: 0.03 });   // pennes cyan lumineuses : vole
       spike(wg, [sx * (L + 0.1), 0.13, 0], [sx * (L + 0.34), 0.08, 0], 0.03, 0.003, 3, { color: AC });
       const m = mesh(wg, mat, hov, sx * 0.12, 0.28, -0.13);
       m.userData = { sx, k }; m.rotation.z = sx * ANG[k]; wings.push(m);
