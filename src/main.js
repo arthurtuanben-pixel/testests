@@ -381,7 +381,7 @@ class Game {
       opts.noShuffle = true; opts.noOffers = true; opts.noContract = true;
       opts.deck = ['chien', 'cloueuse', 'machoires', 'mortier', 'allumette', 'cloueuse', 'chien', 'mortier', 'chevre', 'allumette', 'machoires', 'cloueuse'];
       opts.meta.handStart = 3; opts.meta.braiseStart = 5;
-      opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 6, gap: 0.38, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 3, gap: 1.6, delay: 0, path: 0 }, { type: 'tique', count: 6, gap: 0.4, delay: 4, path: 0 }] } : null);
+      opts.waveOverride = (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 6, gap: 0.38, delay: 0, path: 0 }] } : w === 1 ? { index: 1, groups: [{ type: 'glaneur', count: 3, gap: 1.6, delay: 0, path: 0 }, { type: 'tique', count: 6, gap: 0.4, delay: 4, path: 0 }, { type: 'levrier', count: 1, gap: 1, delay: 8, path: 0 }] } : null);
     }
     if (this.run) this.endRunScene();
     const sim = new Sim(opts);

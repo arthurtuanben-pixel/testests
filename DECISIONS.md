@@ -21,3 +21,5 @@
 - **three.js** : regroupé et minifié en un seul module avec esbuild (2,2 Mo → 0,76 Mo). Le jeu lui-même reste sans build.
 - **Rester/partir** (après la critique n°2) : prime de vague à plat (40 × zone), multiplicateur +0,06 par vague. Au bot : partir à la vague 3 rapporte ~200 dans la Clairière, ~300 au Marais, ~450 au Col ; une veillée complète ~850–1900 selon la zone, avec 25 à 75 % de chances d'y arriver selon le deck.
 - **La mèche** : quand elle fond, on choisit ce que la nuit prend (une flamme, trois braises ou la carte posée la plus chère).
+- **Après la critique n°3** : le maître de zone ne fait plus tout perdre d'un coup (il cogne à la porte, une flamme toutes les 1,5 s) ; un **présage** rejoue la vague à venir sur une copie de la maquette (exact 66 fois sur 69 au bot, 2 ms) et l'affiche avant de sonner ; le butin des zones riches monte sur les cinq premières vagues pour décourager les raids éclair sans risque.
+- **Bêtes et pièges** : un deck « bêtes » gagne maintenant ~75 % des Clairières et ~45 % des Marais au bot (contre 45 % et 15 %). Un deck « tout pièges » reste non viable, exprès : les pièges accompagnent, ils ne remplacent pas les tourelles.

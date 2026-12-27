@@ -307,3 +307,55 @@ test('contrat de veillée : tenu, il met un noyau dans le sac', async () => {
   assert.ok(s2.contract.done);
   assert.equal(mk({ noContract: true }).contract, null);
 });
+
+test('le maître de zone s\'arrête à la porte et souffle une flamme à la fois', () => {
+  const sim = mk({ meta: { flameMax: 60 }, waveOverride: () => ({ index: 0, groups: [{ type: 'glas', count: 1, gap: 1, delay: 0, path: 0, boss: true }] }) });
+  sim.startWave();
+  let door = false, steps = 0, hits = 0, prev = sim.flame, ok = true;
+  while (sim.phase === 'vague' && steps++ < 4000) {
+    sim.update(0.05);
+    for (const ev of sim.events) { if (ev.t === 'door') door = true; if (ev.t === 'leak' && ev.door) hits++; }
+    sim.events.length = 0;
+    if (prev - sim.flame > 3) ok = false; // jamais toutes les flammes d'un coup
+    prev = sim.flame;
+  }
+  assert.ok(door, 'il atteint la porte'); assert.ok(hits >= 3, 'il cogne plusieurs fois : ' + hits); assert.ok(ok, 'pas de mort sèche');
+  assert.ok(sim.enemies.some((e) => e.def.boss && e.atDoor), 'il reste à la porte, encore attaquable');
+});
+
+test('présage : prédit les flammes perdues sans toucher à la vraie partie', () => {
+  const sim = mk({ noRewards: true, noOffers: true });
+  const snap = JSON.stringify([sim.flame, sim.braise, sim.hand, sim.units.length, sim.wave]);
+  const f0 = sim.forecast();
+  assert.ok(f0 && f0.lost > 0, 'sans défense, des machines passent');
+  assert.equal(JSON.stringify([sim.flame, sim.braise, sim.hand, sim.units.length, sim.wave]), snap, 'la partie n\'a pas bougé');
+  sim.braise = 30; sim.hand = ['cloueuse', 'cloueuse', 'mortier', 'mortier'];
+  sim.playCard(0, { c: 2, r: 3 }); sim.playCard(0, { c: 4, r: 3 }); sim.playCard(0, { c: 3, r: 4 }); sim.playCard(0, { c: 2, r: 4 });
+  const f1 = sim.forecast();
+  assert.ok(f1.lost < f0.lost, 'avec des tourelles, le présage s\'améliore');
+  sim.startWave(); assert.equal(sim.forecast(), null, 'pas de présage en pleine vague');
+});
+
+test('butin des zones riches : le multiplicateur monte sur les premières vagues', () => {
+  const sim = new Sim({ zone: ZONES[2], deck: [...STARTER_DECK], seed: 3 });
+  assert.equal(sim.zoneMul(), 1); const p0 = sim.wavePrime();
+  sim.wave = 5; assert.equal(sim.zoneMul(), ZONES[2].lootMul); assert.ok(sim.wavePrime() > p0 * 2);
+});
+
+test('contrat tiré selon le deck : pas de Bûcher sans feu, pas de Meute sans bêtes', () => {
+  const plain = ['cloueuse', 'cloueuse', 'cloueuse', 'mortier', 'mortier', 'guetteur', 'guetteur', 'harpon', 'lanterne', 'poudre'];
+  for (let seed = 1; seed < 40; seed++) {
+    const c = new Sim({ zone: Z, deck: plain, seed }).contract.id;
+    assert.ok(!['bucher', 'givreur', 'bourreau', 'meute'].includes(c), 'contrat impossible tiré : ' + c);
+  }
+});
+
+test('un piège qui a tenu une vague gagne un usage', () => {
+  const sim = mk({ noRewards: true, noOffers: true, waveOverride: (w) => (w === 0 ? { index: 0, groups: [{ type: 'tique', count: 2, gap: 1, delay: 0, path: 0 }] } : null) });
+  sim.braise = 9; sim.hand = ['pieux', 'cloueuse', 'cloueuse'];
+  sim.playCard(0, { c: 1, r: 1 }); sim.playCard(0, { c: 2, r: 3 }); sim.playCard(0, { c: 4, r: 3 });
+  const trap = sim.units[0]; const u0 = trap.usesMax;
+  sim.startWave();
+  for (let i = 0; i < 4000 && sim.phase === 'vague'; i++) sim.update(0.05);
+  assert.equal(trap.usesMax, u0 + 1); assert.equal(trap.uses, u0 + 1);
+});

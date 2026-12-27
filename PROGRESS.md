@@ -1,6 +1,6 @@
 # PROGRESS — Cire & Ferraille
 
-Mis à jour : 27/12 01:35 (Berlin). Une autre session peut reprendre ici (lis aussi DECISIONS.md).
+Mis à jour : 27/12 01:55 (Berlin). Une autre session peut reprendre ici (lis aussi DECISIONS.md).
 
 ## Fait
 - **Jeu complet et jouable** de l'écran-titre à la fin : intro, tutoriel intégré (pose, piège, cloche, allumette en pleine vague, sacrifice), 4 zones, 3 boss, extraction, cabane (deck, marché, établi, secrets, réglages), sauvegarde locale, fin.
@@ -8,7 +8,7 @@ Mis à jour : 27/12 01:35 (Berlin). Une autre session peut reprendre ici (lis au
 - **Rendu PSX** (`src/psx.js`) : basse résolution, vertex snapping, textures affines, éclairage par sommet, brouillard, tramage 15 bits, CRT réglable. Écran-titre : fond du labo « Fonds d'accueil » fondu sur la cabane 3D.
 - **Tout procédural** : modèles (`models_cards.js`, `models_enemies.js`, `cabin.js`), textures, sons et musique (`audio.js`).
 - **Simulation pure** (`src/sim.js`) + bot (`src/bot.js`) : équilibrage par parties entières (`npm run bot`).
-- **Tests** : `npm test` = 24 tests de simulation + fumée Playwright (PC avec glisser-déposer, portrait, paysage). `node tests/audio.spec.mjs` pour l'audio.
+- **Tests** : `npm test` = 29 tests de simulation + fumée Playwright (PC avec glisser-déposer, portrait, paysage). `node tests/audio.spec.mjs` pour l'audio.
 - **Cycles** : 1 (premières captures : cartes, HUD mobile, lisibilité), 2 (équilibrage au bot, économie), 3 (critique sévère n°1 : fun 5, lisibilité 5, beauté 7, performance 7).
 
 ## Cycles faits
@@ -20,9 +20,11 @@ Mis à jour : 27/12 01:35 (Berlin). Une autre session peut reprendre ici (lis au
 - 7 : économie aplatie, la nuit prend flamme/braises/carte, bouton Partir, barre de boss, cadrage téléphone, three.js minifié.
 - 8 : contrats de veillée, le Cirier visible pendant les choix, confidences au retour, carte qui vole vers la case.
 
-## En cours (cycle 9)
-- Sous-agent : identité visuelle des machines (code couleur par rôle, ombres de contact).
-- Ensuite : critique sévère n°3, puis corrections.
+- 9 : identité visuelle des machines, maquette pivotée sur téléphone en paysage, critique sévère n°3 → fun 6,5, lisibilité 6,5, beauté 7,5, performance 8,5.
+- 10 : boss à la porte (plus de mort sèche), présage de la vague, butin de zone progressif, bêtes et pièges renforcés, caméra qui suit le front, cartes des zones.
+
+## En cours (cycle 11)
+- Vérification longue dans le navigateur (toutes les zones au bot), tests des nouvelles règles (29 tests de simulation), puis critique n°4.
 
 ## À faire ensuite
 - Idées en réserve : nuit sans fin après la fin, plus de breloques et d'offres, rotation du plateau en paysage téléphone.

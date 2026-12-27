@@ -54,8 +54,10 @@ Ces modes ne touchent pas à ta sauvegarde.
 - **Tourelles** hors du chemin, **pièges** et **créatures** sur le chemin, **rituels** n'importe quand.
 - **Sonner la cloche** (`Espace`) lance la vague. `A` : **attiser** (une fois par vague, tes tourelles s'emballent). `F` : vitesse double. `P` : piocher (coûte des braises). `Échap` : pause. Clic droit : lâcher la carte.
 - Toucher une carte posée : la **sacrifier** contre des braises.
-- Après chaque vague : **partir** (le sac × la prime de veillée est à toi, cartes trouvées comprises) ou **rester**. Rester use la bougie (−1 flamme après les vagues 3, 5, 7…). Si la flamme meurt, le Cirier garde tout.
+- Entre deux vagues : **partir** (le sac × la prime de veillée est à toi, cartes trouvées comprises) ou **rester**. Rester use la bougie : après les vagues 3, 5, 7… la nuit prend une flamme, trois braises ou une carte posée, à toi de choisir. Si la flamme meurt, le Cirier garde tout.
+- Avant de sonner, lis le **présage** (ce que donnerait la vague si tu ne touchais plus à rien) et le **contrat** de la veillée (un objectif facultatif, un noyau à la clé).
 - Le Cirier propose parfois un marché entre deux vagues, et des **breloques** (objets passifs pour la veillée) après les vagues 3 et 7.
+- Le maître d'une zone ne te tue pas d'un coup : arrivé à la porte, il souffle une flamme toutes les 1,5 s. Finis-le.
 - Synergies : huile + feu (dégâts doublés, incendie), gel + coups (+50 %), rouille (armure annulée, la foudre saute plus loin), meute des Bêtes, soutiens sur les cases voisines. La météo de chaque zone change les règles.
 - Dans la cabane : deck, marché, établi… et des secrets à fouiller.
 
